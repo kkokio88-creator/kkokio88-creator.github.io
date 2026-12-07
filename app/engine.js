@@ -116,6 +116,7 @@ function createKitEngine(opts) {
   var sending = 0;
   async function flush() { sending++; try { return await flush0(); } finally { sending--; } }
   var inflight = []; // 보내는 중인 변경 (저장본에는 '아직 못 보냄'으로 남긴다)
+  var recurrenceParents = {};
   var conflictLog = []; // 저장 직전 확인에서 '다른 곳에서 먼저 바뀜'으로 저장하지 않은 줄 (takeConflicts 로 가져간다)
   async function flush0() {
     if (!book) return 0;
@@ -173,6 +174,12 @@ function createKitEngine(opts) {
       // 저장 직전: 바꾼 줄을 시트에서 다시 읽어 내가 알던 모습과 같은지 확인한다 (다른 곳에서 먼저 바뀐 줄은 덮어쓰지 않는다)
       var plan = await verifyRows(bk, marks);
       moved = plan.moved; conflicts = plan.conflicts;
+      var failedIds = conflicts.map(function (c) { return c.id; });
+      plan.writes = plan.writes.filter(function (w) {
+        var sh = bk.api.getSheetByName(w.tab), hdr = sh && sh._s.data[0] || [], idc = hdr.indexOf('ID');
+        var id = idc < 0 ? '' : w.vals[idc];
+        return !recurrenceParents[id] || failedIds.indexOf(recurrenceParents[id]) < 0;
+      });
       await ensureGrid(bk, plan.writes); // 시트 칸(격자) 밖에는 쓸 수 없다: 열·줄이 모자라면 먼저 늘린다
       var cellData = cellRanges(plan.writes);
       cellData.forEach(function (d) { data.push(d); });
@@ -186,6 +193,10 @@ function createKitEngine(opts) {
       conflictLog = conflictLog.concat(conflicts);
       if (opts.onConflict) try { opts.onConflict(conflicts); } catch (x) {}
     }
+    marks.forEach(function (m) {
+      var idc = (m.s.data[0] || []).indexOf('ID');
+      if (idc >= 0) Object.keys(m.snap).forEach(function (r) { delete recurrenceParents[(m.snap[r] || [])[idc]]; });
+    });
     if (n || conflicts.length) saveSnap();
     if (moved || conflicts.length) setTimeout(function () { bgReload(); }, 0); // 시트와 화면의 줄이 어긋났을 수 있으니 새로 받는다
     return n;
@@ -391,7 +402,7 @@ function createKitEngine(opts) {
     if (snapT) { clearTimeout(snapT); snapT = null; }
     if (!book) return;
     try {
-      store.set('kitBook:' + book.id, JSON.stringify({ v: 1, at: loadedAt, tz: book.tz, tzc: book.tzChanged, rm: book.removed, sheets: book.sheets.map(function (sh) {
+      store.set('kitBook:' + book.id, JSON.stringify({ v: 1, at: loadedAt, tz: book.tz, tzc: book.tzChanged, rm: book.removed, rp: recurrenceParents, sheets: book.sheets.map(function (sh) {
         var x = sh._s, fl = inflight.filter(function (m) { return m.s === x; })[0], dc = {}, od = {};
         var addCols = function (src) { Object.keys(src).forEach(function (r) { var c = dc[r] = dc[r] || []; Object.keys(src[r]).forEach(function (k) { if (c.indexOf(+k) < 0) c.push(+k); }); }); };
         addCols(x.dirty); if (fl) addCols(fl.dirty);
@@ -404,6 +415,7 @@ function createKitEngine(opts) {
   function readSnap(id) {
     var o = null; try { o = JSON.parse(store.get('kitBook:' + id) || 'null'); } catch (e) { o = null; }
     if (!o || o.v !== 1 || !o.sheets || !o.sheets.length) return null;
+    recurrenceParents = o.rp || {};
     var b = makeBook({ id: id, tz: o.tz, sheets: o.sheets.map(function (x) { return { title: x.t, sheetId: x.id, hidden: x.h, rows: x.r, isNew: x.n }; }) });
     b.tzChanged = !!o.tzc; b.removed = o.rm || [];
     b.sheets.forEach(function (sh, i) { var x = o.sheets[i], st = sh._s; st.isNew = !!x.n; st.hiddenChanged = !!x.hc; st.full = !!x.f; 
@@ -1144,10 +1156,13 @@ function findRowById_(ctx, id) {
   var last = ctx.sheet.getLastRow();
   if (last < 2) return 0;
   var ids = ctx.sheet.getRange(2, ctx.map.id, last - 1, 1).getValues();
+  var found = 0;
   for (var i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]).trim() === String(id)) return i + 2;
+    if (String(ids[i][0]).trim() !== String(id)) continue;
+    if (found) throw new Error('같은 ID가 여러 줄에 있어 처리하지 못했어요. 시트에서 중복 ID를 확인해 주세요.');
+    found = i + 2;
   }
-  return 0;
+  return found;
 }
 
 /** 실제 데이터가 있는 마지막 줄 (할일 열 기준. 서식만 있는 줄은 무시) */
@@ -1267,6 +1282,7 @@ function parseCapture_(text, today, names) {
 /** 업무 객체 여러 개를 마지막 데이터 줄 아래에 한 번에 쓴다 (ID 자동) */
 function appendTasks_(ctx, tasks) {
   if (!tasks.length) return;
+  if (!ctx.map.id) throw new Error('ID 열이 없어 할 일을 추가하지 못했어요. 시트 구조를 확인해 주세요.');
   var width = ctx.sheet.getLastColumn();
   var rows = tasks.map(function (t, i) {
     var r = new Array(width);
@@ -2976,7 +2992,7 @@ var ENERGY_RANK_ = { '낮음': 1, '보통': 2, '높음': 3 };
 function pickNow_(tasks, today, opts, projectRows) {
   opts = opts || {};
   var ue = ENERGY_RANK_[opts.energy] || 0, minutes = Math.max(0, Math.round(Number(opts.minutes) || 0));
-  var nextIds = {};
+  var nextIds = Object.create(null);
   if (projectRows) {
     var off = {}; projectRows.forEach(function (r) { if (r.dropped || r.state !== '진행') off[r.name] = 1; }); // 잠시 멈추거나 끝낸 프로젝트의 일은 고르지 않는다
     projectStats_(tasks, projectRows).forEach(function (p) { if (p.nextTask && !off[p.name]) nextIds[p.nextTask.id] = 1; });
@@ -3770,7 +3786,7 @@ function buildTodayView_(tasks, today, ext) {
   ext = ext || {};
   if (ext.projectRows) linkProjects_(tasks, ext.projectRows);
   var s = buildWeeklySummary_(tasks, today, ext.projectRows);
-  var pendingList = buildPending_(tasks, ext.adoptedOn), pendingIds = {};
+  var pendingList = buildPending_(tasks, ext.adoptedOn), pendingIds = Object.create(null);
   pendingList.forEach(function (t) { pendingIds[t.id] = 1; });
   var pick = function (t) {
     var o = { id: t.id, title: t.title, due: t.due, context: t.context, delegatee: t.delegatee, followUp: t.followUp, status: t.status, repeat: t.repeat || '', project: t.project || '',
@@ -4117,6 +4133,7 @@ function installFromEditor() {
       if (fn === 'saveDetail' || fn === 'getTaskDetail') await syncTaskRow(String(args[0] || '')); // 상세 글은 읽고 쓰기 직전에 시트의 최신 글로 맞춘다
       var name = WEB[fn]; if (!name) throw new Error('알 수 없는 요청입니다: ' + fn);
       var res = K.fn(name).apply(null, [''].concat(args || []));
+      if (res && res.nextId && (fn === 'completeTask' || fn === 'skipTask')) recurrenceParents[res.nextId] = String(args[0]);
       if (fn === 'setCalendars' || fn === 'setWriteCalendar') { dropCal(); await preloadCal(K.weekStartYmd_(t), 7); res = { ok: true, view: clone(K.getAppData()) }; }
       saveLater(); saveSnap();
       return clone(res);
