@@ -505,15 +505,16 @@ function createKitEngine(opts) {
 
 var KIT = {
   NAME: 'GTD 워크',
-  VERSION: '1.18.8',       // 코드 버전 (화면 표시용)
-  SCHEMA_VERSION: 9,      // 시트 구조 버전 (구조가 바뀔 때만 올림) — v2: '반복' 열, v3: '프로젝트' 열·'참고' 상태, v4: '오늘 할 날'·'예상(분)'·'우선순위' 열, v5: '맡긴 날' 열, v6: '긴급'·'쓴 시간(분)'·'미룬 횟수' 열, v7: '상세'·'출처'·'분류일'·'프로젝트ID'·'단계'·'★다음'·'에너지'·'확인 횟수' 열 + [프로젝트] 탭 새 열, v8: [AI기록]·[AI제안] 탭 (앱이 만든다), v9: [업무] 맨 끝 'AI 처리' 열(요청/처리중/완료/막힘)
+  VERSION: '1.18.9',       // 코드 버전 (화면 표시용)
+  SCHEMA_VERSION: 10,      // 시트 구조 버전 (구조가 바뀔 때만 올림) — v2: '반복' 열, v3: '프로젝트' 열·'참고' 상태, v4: '오늘 할 날'·'예상(분)'·'우선순위' 열, v5: '맡긴 날' 열, v6: '긴급'·'쓴 시간(분)'·'미룬 횟수' 열, v7: '상세'·'출처'·'분류일'·'프로젝트ID'·'단계'·'★다음'·'에너지'·'확인 횟수' 열 + [프로젝트] 탭 새 열, v8: [AI기록]·[AI제안] 탭 (앱이 만든다), v9: [업무] 맨 끝 'AI 처리' 열(요청/처리중/완료/막힘)
+  MEMO_SHEET: '메모',
   TASK_SHEET: '업무',
   DASH_SHEET: '오늘',
   SETTINGS_SHEET: '_설정',
   PROJECT_SHEET: '프로젝트', // 프로젝트 이름 · 완료 모습 (처음 적을 때 생긴다)
   AI_LOG_SHEET: 'AI기록',     // v8: AI가 시트를 바꿀 때마다 한 줄씩 추가(되돌리기용). 앱이 만든다
   AI_PROPOSAL_SHEET: 'AI제안', // v8: AI가 올리는 제안(적용·거절은 앱에서). 앱이 만든다
-  AI_RULES_VERSION: 5,        // AI 규칙 파일 버전: AI 안내(규칙 파일·요청 팩)를 바꾸면 올린다 (요청 팩이 이 번호와 맞는지 AI에게 확인시킨다)
+  AI_RULES_VERSION: 6,        // AI 규칙 파일 버전: AI 안내(규칙 파일·요청 팩)를 바꾸면 올린다 (요청 팩이 이 번호와 맞는지 AI에게 확인시킨다)
   RULE_MARK: 'N("kit")=0', // 키트가 만든 조건부 서식을 구분하는 표식
   WEEKLY_HANDLER: 'sendWeeklyReview',
   WEEKLY_HOUR: 16,
@@ -611,7 +612,8 @@ var MIGRATIONS = {
   // v8: [AI기록]·[AI제안] 탭 만들기 (없는 탭만. 기존 탭·열·값은 그대로) (37_Ai.gs)
   8: function (ctx) { ensureAiSheets_(ctx.ss); },
   // v9: [업무] 맨 끝에 'AI 처리' 열 머리글만 더한다(빈 머리글이 없을 때만. 기존 줄의 값은 비워 둔다 = 요청 아님)
-  9: function (ctx) { if (!ctx.map.aiProcess) { var col = ctx.sheet.getLastColumn() + 1; ctx.sheet.getRange(1, col).setValue('AI 처리'); } }
+  9: function (ctx) { if (!ctx.map.aiProcess) { var col = ctx.sheet.getLastColumn() + 1; ctx.sheet.getRange(1, col).setValue('AI 처리'); } },
+  10: function (ctx) { ensureMemoSheet_(ctx.ss); }
 };
 
 /* ── 10_Util.gs ── */
@@ -2557,6 +2559,53 @@ function rejectAiProposal(row, stamp) {
   });
 }
 
+
+var MEMO_HEADERS_ = ['ID', '제목', '내용', '수정일'];
+function ensureMemoSheet_(ss) {
+  var sh = ss.getSheetByName(KIT.MEMO_SHEET);
+  if (!sh) { sh = ss.insertSheet(KIT.MEMO_SHEET); sh.getRange(1, 1, 1, 4).setValues([MEMO_HEADERS_]); return; }
+  var head = readHeaders_(sh).map(function (x) { return String(x).trim(); });
+  MEMO_HEADERS_.forEach(function (h) { if (head.indexOf(h) < 0) { var c = head.length + 1; if (c > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), c - sh.getMaxColumns()); sh.getRange(1, c).setValue(h); head.push(h); } });
+}
+function memoInfo_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(KIT.MEMO_SHEET);
+  if (!sh) throw new Error('시트 업데이트를 먼저 적용해 주세요.');
+  var headers = readHeaders_(sh), cols = {};
+  MEMO_HEADERS_.forEach(function (h) { cols[h] = headers.indexOf(h) + 1; if (!cols[h]) throw new Error('메모 시트 머리글을 확인해 주세요.'); });
+  return { ss: ss, sh: sh, cols: cols };
+}
+function memoText_(value) { return String(value || '').replace(/^ ( *[=+\-@])/, '$1'); }
+function memoCell_(value) { return /^ +[=+\-@]/.test(value) ? ' ' + value : textCell_(value); }
+function getMemos() {
+  var x = memoInfo_(), last = x.sh.getLastRow(); if (last < 2) return [];
+  return x.sh.getRange(2, 1, last - 1, x.sh.getLastColumn()).getValues().map(function (r, i) {
+    return { id: String(r[x.cols.ID - 1] || ''), title: memoText_(r[x.cols['제목'] - 1]), content: memoText_(r[x.cols['내용'] - 1]), updated: String(r[x.cols['수정일'] - 1] || ''), row: i + 2 };
+  }).filter(function (m) { return /^M-/.test(m.id); }).reverse();
+}
+function saveMemo(id, title, content) {
+  title = String(title || '').trim(); content = String(content || '').replace(/\r\n?/g, '\n');
+  if (!title) throw new Error('제목을 적어 주세요.');
+  if (content.length > 40000) throw new Error('내용은 4만 자까지 적을 수 있어요.');
+  return withLock_(function () {
+    var x = memoInfo_(), matches = id ? getMemos().filter(function (m) { return m.id === id; }) : [];
+    if (id && matches.length !== 1) throw new Error('메모를 찾을 수 없어요.');
+    var row = id ? matches[0].row : x.sh.getLastRow() + 1, mid = id || 'M-' + newId_();
+    x.sh.getRange(row, x.cols.ID).setValue(mid);
+    x.sh.getRange(row, x.cols['제목']).setValue(memoCell_(title));
+    x.sh.getRange(row, x.cols['내용']).setValue(memoCell_(content));
+    x.sh.getRange(row, x.cols['수정일']).setValue(nowStamp_(x.ss.getSpreadsheetTimeZone()));
+    return { id: mid };
+  });
+}
+function deleteMemo(id) {
+  return withLock_(function () {
+    var x = memoInfo_(), matches = getMemos().filter(function (m) { return m.id === id; });
+    if (matches.length !== 1) throw new Error('메모를 찾을 수 없어요.');
+    MEMO_HEADERS_.forEach(function (h) { x.sh.getRange(matches[0].row, x.cols[h]).setValue(''); });
+    return { ok: true };
+  });
+}
+
 /* ── 40_Dashboard.gs ── */
 /**
  * GTD 워크 — [오늘] 시트
@@ -3360,6 +3409,9 @@ function checkKey_(k) {
 
 // 웹앱 화면이 부르는 함수 (개인 키 확인 후 실행).
 // 바꾸는 함수는 바뀐 뒤의 '오늘' 화면 데이터를 함께 돌려준다 → 화면이 서버를 한 번만 부른다(속도).
+function webMemos(k) { checkKey_(k); appContext_(); return getMemos(); }
+function webSaveMemo(k, id, title, content) { checkKey_(k); appContext_(); return saveMemo(id, title, content); }
+function webDeleteMemo(k, id) { checkKey_(k); appContext_(); return deleteMemo(id); }
 function webData(k) { checkKey_(k); return getAppData(); }
 function webInbox(k) { checkKey_(k); appContext_(); return getInbox(); }
 function webAdd(k, text, opts) { checkKey_(k); appContext_(); var r = addTasks(text, opts); return withView_(r); }
@@ -3417,6 +3469,7 @@ function withView_(r) { r = r || {}; r.view = getAppData(true); return r; }
  */
 function doPost(e) {
   var api = {
+    getMemos: webMemos, saveMemo: webSaveMemo, deleteMemo: webDeleteMemo,
     getAppData: webData, getInbox: webInbox, addTasks: webAdd, clarifyTask: webClarify,
     completeTask: webComplete, postponeFollowUp: webPostpone, skipTask: webSkip,
     getAll: webAll, getWeekly: webWeekly, sendWeekly: webSendWeekly,
@@ -4006,7 +4059,7 @@ function installFromEditor() {
   }
 
   // ── 앱 화면이 부르는 함수 (App.html 의 call(fn) 이름과 같다) ────
-  var WEB = { getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
+  var WEB = { getMemos: 'webMemos', saveMemo: 'webSaveMemo', deleteMemo: 'webDeleteMemo', getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
     getCalendar: 'webCalendar', addRoutine: 'webAddRoutine', reviewDone: 'webReviewDone', updateTask: 'webUpdate', planDay: 'webPlanDay', undoTask: 'webUndo', getAll: 'webAll',
     getWeekly: 'webWeekly', addAction: 'webAddAction', setProject: 'webSetProject', mergeProject: 'webMergeProject', focusMany: 'webFocusMany', setCalendars: 'webSetCalendars', reopenTask: 'webReopen', setWriteCalendar: 'webSetWriteCalendar',
     getTaskDetail: 'webTaskDetail', saveDetail: 'webSaveDetail', setNext: 'webSetNext', setProjectInfo: 'webSetProjectInfo', inboxSeen: 'webInboxSeen', revertAi: 'webRevertAi', applyAi: 'webApplyAi', rejectAi: 'webRejectAi',
