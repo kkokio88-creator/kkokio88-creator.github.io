@@ -2104,7 +2104,7 @@
     if ((b = e.target.closest('[data-ckid]'))) { var wt = findTask(b.getAttribute('data-ckid')); if (wt) return waitSheet(wt); }
     // Shift·Ctrl·⌘ 클릭이거나 이미 고르는 중이면 동그라미도 '고르기'로 (아래 toggleSel 줄)
     var picking = e.shiftKey || e.metaKey || e.ctrlKey || Object.keys(sel).length;
-    if (!picking && (b = e.target.closest('[data-done]'))) { e.stopPropagation(); return completeRow(b.closest('[data-id]')); }
+    if ((b = e.target.closest('[data-done]'))) { e.stopPropagation(); if (picking) { var selectedRow = b.closest('.swr[data-id]'); if (selectedRow) toggleSel(selectedRow.getAttribute('data-id')); return toast('선택 중이라 완료하지 않았어요. 선택을 해제한 뒤 다시 눌러 주세요.'); } return completeRow(b.closest('[data-id]')); }
     if ((b = e.target.closest('[data-goto]'))) { var g = b.getAttribute('data-goto'); navFrom = isPC() ? 'side' : 'more'; return g === 'waiting' ? openWaiting('') : g === 'weekly' ? openWeekly() : go(g); }
     if ((b = e.target.closest('[data-timeview]')) || (b = e.target.closest('[data-listview]'))) {
       var tv = b.hasAttribute('data-timeview'); if (tv === timeView) return;
@@ -2163,12 +2163,23 @@
     var id = wrap ? wrap.getAttribute('data-id') : idIn;
     if (!id) { toast('완료하지 못했어요. 할 일의 ID가 없어요. 시트를 확인해 주세요.'); return; }
     if (completing[id]) { toast('완료 처리 중이에요. 잠시 기다려 주세요.'); return; }
-    completing[id] = 1; if (button) button.disabled = true;
-    var c = wrap && wrap.querySelector('.chk'); if (c) c.classList.add('on');
-    var hideT = wrap && setTimeout(function () { wrap.classList.add('gone'); }, 220);
-    var wasLast = todayList(data).length === 1;
-    return Promise.resolve().then(function () { return call('completeTask', id); }).then(function (r) { delete completing[id]; toast(r.noop ? '이미 완료한 일이에요' : r.next ? '완료 · 다음 ' + rel(r.next) : '완료', r.undo); setView(r.view); if (wasLast && !todayList(data).length) confetti(); })
-      .catch(function () { delete completing[id]; if (hideT) clearTimeout(hideT); if (button) button.disabled = false; if (wrap) wrap.classList.remove('gone'); if (c) c.classList.remove('on'); toast('저장하지 못했어요', null, function () { completeRow(wrap, id, button); }); });
+    completing[id] = 1;
+    var c, hideT, timeoutT, wasLast;
+    var request = Promise.resolve().then(function () {
+      c = wrap && wrap.querySelector('.chk'); if (c) c.classList.add('on');
+      hideT = wrap && setTimeout(function () { wrap.classList.add('gone'); }, 220);
+      wasLast = todayList(data).length === 1;
+      return call('completeTask', id);
+    });
+    var timeout = new Promise(function (_, reject) { timeoutT = setTimeout(function () { reject(new Error('응답 시간이 초과됐어요. 완료 여부를 새로고침해 확인해 주세요.')); }, 30000); });
+    return Promise.race([request, timeout]).then(function (r) {
+      clearTimeout(timeoutT); delete completing[id];
+      toast(r.noop ? '이미 완료한 일이에요' : r.next ? '완료 · 다음 ' + rel(r.next) : '완료', r.undo); setView(r.view); if (wasLast && !todayList(data).length) confetti();
+    }).catch(function (err) {
+      clearTimeout(timeoutT); delete completing[id]; if (hideT) clearTimeout(hideT); if (button) button.disabled = false; if (wrap) wrap.classList.remove('gone'); if (c) c.classList.remove('on');
+      var reason = String(err && err.message || err || '알 수 없는 오류');
+      toast('완료하지 못했어요: ' + reason, null, /응답 시간이 초과/.test(reason) ? null : function () { completeRow(wrap, id, button); });
+    });
   }
   function moveTomorrow(id) {
     return call('clarifyTask', id, { status: STATUS.SCHEDULED, due: addDays(data.today, 1), focus: '', postpone: true }).then(function (r) { toast('내일 다시 보여 드려요', r.undo); setView(r.view); }).catch(function () { renderToday(); toast('저장하지 못했어요', null, function () { moveTomorrow(id); }); });
