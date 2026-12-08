@@ -31,7 +31,7 @@
   #kitGate .kg-alt { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin: 8px 0 0; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line, #D9DCE3); background: transparent; color: var(--t1, #191F28); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; } #kitGate .kg-alt:disabled { opacity: .55; cursor: default; }
   #kitGate.kg-bar .kg-alth { width: 100%; margin: 0; }
   html[data-theme="dark"] #kitGate.kg-full { background: radial-gradient(120% 80% at 50% 0%, #22224A 0%, #101113 60%); }
-</style><script>window.KIT_V2 = {"clientId":"323671519888-3hi8lqr9sijogse3ar7ndsai2jmj7njh.apps.googleusercontent.com","apiKey":"AIzaSyAcXePo-tzvUG3iCA4ypDgpqTKLjS99tpE","helpApi":"https://script.google.com/macros/s/AKfycbzgZ-NdHYFosVl7CQdyKFaKwieqHk3us68iVFkbjfAWV3PZEuQZFDwWUfwRIL2fvmpUfw/exec","helpReady":true};</script><script src="engine.js?v=cfbf5f25ba"></script><script src="auth.js?v=cfbf5f25ba"></script><script>if ("serviceWorker" in navigator) addEventListener("load", function () {var had = !!navigator.serviceWorker.controller, done = false;navigator.serviceWorker.register("sw.js").then(function (reg) {  var chk = function () { try { reg.update(); } catch (e) {} };  setInterval(chk, 30 * 60e3); document.addEventListener("visibilitychange", function () { if (!document.hidden) chk(); });}).catch(function () {});navigator.serviceWorker.addEventListener("controllerchange", function () {  if (!had || done) return; done = true;  var busy = function () { var a = document.activeElement; return (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || (document.getElementById("sheet") && document.getElementById("sheet").classList.contains("on")) || document.body.classList.contains("dragging-task"); };  var go = function () { if (busy()) return setTimeout(go, 3000); location.reload(); };  if (document.hidden) go(); else { try { var t = document.getElementById("toast"); if (t) { t.innerHTML = "<span>새 버전으로 바꾸는 중이에요</span>"; t.classList.add("on"); } } catch (e) {} setTimeout(go, 1200); }});});</script>
+</style><script>window.KIT_V2 = {"clientId":"323671519888-3hi8lqr9sijogse3ar7ndsai2jmj7njh.apps.googleusercontent.com","apiKey":"AIzaSyAcXePo-tzvUG3iCA4ypDgpqTKLjS99tpE","helpApi":"https://script.google.com/macros/s/AKfycbzgZ-NdHYFosVl7CQdyKFaKwieqHk3us68iVFkbjfAWV3PZEuQZFDwWUfwRIL2fvmpUfw/exec","helpReady":true};</script><script src="engine.js?v=63e720d272"></script><script src="auth.js?v=63e720d272"></script><script>if ("serviceWorker" in navigator) addEventListener("load", function () {var had = !!navigator.serviceWorker.controller, done = false;navigator.serviceWorker.register("sw.js").then(function (reg) {  var chk = function () { try { reg.update(); } catch (e) {} };  setInterval(chk, 30 * 60e3); document.addEventListener("visibilitychange", function () { if (!document.hidden) chk(); });}).catch(function () {});navigator.serviceWorker.addEventListener("controllerchange", function () {  if (!had || done) return; done = true;  var busy = function () { var a = document.activeElement; return (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || (document.getElementById("sheet") && document.getElementById("sheet").classList.contains("on")) || document.body.classList.contains("dragging-task"); };  var go = function () { if (busy()) return setTimeout(go, 3000); location.reload(); };  if (document.hidden) go(); else { try { var t = document.getElementById("toast"); if (t) { t.innerHTML = "<span>새 버전으로 바꾸는 중이에요</span>"; t.classList.add("on"); } } catch (e) {} setTimeout(go, 1200); }});});</script>
 <meta charset="utf-8">
 <script>
   // 화면 모드: 자동(기기 설정을 따름) · 라이트 · 다크. 이 기기에 기억하고, 첫 그림 전에 정해 깜빡임이 없게 한다
@@ -216,7 +216,9 @@
   .swbg span { display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .15s; }
   .swr.goR .swbg { background: var(--g); } .swr.goR .swbg .l { opacity: 1; }
   .swr.goL .swbg { background: var(--purple); } .swr.goL .swbg .r { opacity: 1; }
-  .swr.gone { opacity: 0; }
+  /* 완료·옮김으로 사라지는 행: 투명해진 뒤 높이도 0으로 접어 빈 칸이 남지 않게 한다(서버 응답이 늦어도) */
+  .swr.gone { opacity: 0; pointer-events: none; animation: swrOut .22s .2s ease-in forwards; } @keyframes swrOut { from { max-height: 600px; } to { max-height: 0; margin-top: 0; margin-bottom: 0; border-width: 0; } }
+  .dupn { padding: 16px; } .dupn .dupt { display: block; font-size: 16px; font-weight: 700; } .dupn .dupd { margin: 4px 0 0; font-size: 14px; color: var(--t3); } .dupn .cta { margin-top: 12px; }
 
   /* 주간 점 달력 */
   .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; background: var(--card); border-radius: 22px; padding: 14px 8px 12px; box-shadow: var(--sh); transition: opacity .2s; }
@@ -1135,9 +1137,9 @@
     data = v; viewGen++; saveView(v); renderToday(); if (typeof wkSync === 'function') wkSync();
     var old = $('duplicateNotice'); if (old) old.remove();
     if (window.KIT_ENGINE && v.duplicateIds && v.duplicateIds.count) {
-      var notice = document.createElement('div'); notice.id = 'duplicateNotice'; notice.className = 'card';
-      notice.textContent = '같은 ID가 있는 일이 있어요. 참조가 있는 항목은 정리하지 않아요. ';
-      var button = document.createElement('button'); button.textContent = '중복 ID ' + v.duplicateIds.count + '건 정리';
+      var notice = document.createElement('div'); notice.id = 'duplicateNotice'; notice.className = 'card dupn';
+      notice.innerHTML = '<b class="dupt">같은 ID가 있는 일이 있어요</b><p class="dupd">참조가 있는 항목은 정리하지 않아요</p>';
+      var button = document.createElement('button'); button.className = 'cta'; button.textContent = '중복 ID ' + v.duplicateIds.count + '건 정리';
       button.onclick = function () {
         button.disabled = true;
         window.KIT_ENGINE.call('repairDuplicateIds', []).then(function (r) {

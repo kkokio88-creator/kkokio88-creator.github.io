@@ -186,7 +186,9 @@
   .swbg span { display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .15s; }
   .swr.goR .swbg { background: var(--g); } .swr.goR .swbg .l { opacity: 1; }
   .swr.goL .swbg { background: var(--purple); } .swr.goL .swbg .r { opacity: 1; }
-  .swr.gone { opacity: 0; }
+  /* 완료·옮김으로 사라지는 행: 투명해진 뒤 높이도 0으로 접어 빈 칸이 남지 않게 한다(서버 응답이 늦어도) */
+  .swr.gone { opacity: 0; pointer-events: none; animation: swrOut .22s .2s ease-in forwards; } @keyframes swrOut { from { max-height: 600px; } to { max-height: 0; margin-top: 0; margin-bottom: 0; border-width: 0; } }
+  .dupn { padding: 16px; } .dupn .dupt { display: block; font-size: 16px; font-weight: 700; } .dupn .dupd { margin: 4px 0 0; font-size: 14px; color: var(--t3); } .dupn .cta { margin-top: 12px; }
 
   /* 주간 점 달력 */
   .wk { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; background: var(--card); border-radius: 22px; padding: 14px 8px 12px; box-shadow: var(--sh); transition: opacity .2s; }
@@ -1105,9 +1107,9 @@
     data = v; viewGen++; saveView(v); renderToday(); if (typeof wkSync === 'function') wkSync();
     var old = $('duplicateNotice'); if (old) old.remove();
     if (window.KIT_ENGINE && v.duplicateIds && v.duplicateIds.count) {
-      var notice = document.createElement('div'); notice.id = 'duplicateNotice'; notice.className = 'card';
-      notice.textContent = '같은 ID가 있는 일이 있어요. 참조가 있는 항목은 정리하지 않아요. ';
-      var button = document.createElement('button'); button.textContent = '중복 ID ' + v.duplicateIds.count + '건 정리';
+      var notice = document.createElement('div'); notice.id = 'duplicateNotice'; notice.className = 'card dupn';
+      notice.innerHTML = '<b class="dupt">같은 ID가 있는 일이 있어요</b><p class="dupd">참조가 있는 항목은 정리하지 않아요</p>';
+      var button = document.createElement('button'); button.className = 'cta'; button.textContent = '중복 ID ' + v.duplicateIds.count + '건 정리';
       button.onclick = function () {
         button.disabled = true;
         window.KIT_ENGINE.call('repairDuplicateIds', []).then(function (r) {
