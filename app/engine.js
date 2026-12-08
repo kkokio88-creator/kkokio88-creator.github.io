@@ -3417,6 +3417,7 @@ function webInbox(k) { checkKey_(k); appContext_(); return getInbox(); }
 function webAdd(k, text, opts) { checkKey_(k); appContext_(); var r = addTasks(text, opts); return withView_(r); }
 function webClarify(k, id, d) { checkKey_(k); var r = clarifyTask(id, d); return withView_(r); }
 function webComplete(k, id) { checkKey_(k); var r = completeTask(id); return withView_(r); }
+function webRepairDuplicateIds(k) { checkKey_(k); throw new Error('중복 ID 정리는 구글 로그인으로 연 웹앱에서만 사용할 수 있어요.'); }
 function webPostpone(k, id, days) { checkKey_(k); var r = postponeFollowUp(id, days); return withView_(r); }
 function webUpdate(k, id, patch) { checkKey_(k); var r = updateTask(id, patch); return withView_(r); }
 function webPlanDay(k, ids) { checkKey_(k); var r = planDay(ids); return withView_(r); }
@@ -3471,7 +3472,7 @@ function doPost(e) {
   var api = {
     getMemos: webMemos, saveMemo: webSaveMemo, deleteMemo: webDeleteMemo,
     getAppData: webData, getInbox: webInbox, addTasks: webAdd, clarifyTask: webClarify,
-    completeTask: webComplete, postponeFollowUp: webPostpone, skipTask: webSkip,
+    completeTask: webComplete, repairDuplicateIds: webRepairDuplicateIds, postponeFollowUp: webPostpone, skipTask: webSkip,
     getAll: webAll, getWeekly: webWeekly, sendWeekly: webSendWeekly,
     getCalendar: webCalendar, addRoutine: webAddRoutine, reviewDone: webReviewDone,
     updateTask: webUpdate, planDay: webPlanDay, undoTask: webUndo, notify: webNotify,
@@ -4154,10 +4155,99 @@ function installFromEditor() {
     } catch (e) { /* 못 읽으면 화면의 모습 그대로: 저장 직전 확인(flush)이 한 번 더 막는다 */ }
   }
 
+  var duplicateSnapshot = null;
+  function duplicateRowsSignature(rows) {
+    return JSON.stringify(rows.map(function (row) {
+      var copy = row.slice();
+      while (copy.length && (copy[copy.length - 1] === '' || copy[copy.length - 1] == null)) copy.pop();
+      return copy.map(toCell);
+    }));
+  }
+  function detectDuplicates() {
+    var sh = book && book.api.getSheetByName(K.KIT.TASK_SHEET), rows = sh && sh._s.data;
+    if (!rows || !rows.length) return null;
+    var col = rows[0].map(function (x) { return String(x).trim(); }).indexOf('ID');
+    if (col < 0) return null;
+    var groups = Object.create(null);
+    rows.slice(1).forEach(function (row, i) {
+      var id = String(row[col] == null ? '' : row[col]).trim();
+      if (id) (groups[id] = groups[id] || []).push(i + 1);
+    });
+    var ids = Object.keys(groups).filter(function (id) { return groups[id].length > 1; });
+    if (!ids.length) { duplicateSnapshot = null; return null; }
+    duplicateSnapshot = { groups: groups, ids: ids, rows: duplicateRowsSignature(rows), col: col };
+    return { count: ids.reduce(function (n, id) { return n + groups[id].length - 1; }, 0) };
+  }
+  async function repairDuplicates() {
+    var snap = duplicateSnapshot;
+    if (!snap) throw new Error('중복 ID 목록이 바뀌었어요. 새로고침해 주세요.');
+    await saving;
+    if (hasChanges() || saveFailed || sending) throw new Error('저장이 끝난 뒤 다시 시도해 주세요.');
+    var count = snap.ids.reduce(function (n, id) { return n + snap.groups[id].length - 1; }, 0);
+    if (count > 50) throw new Error('중복 ID가 50건을 넘어 자동 정리를 중단했어요. 시트에서 확인해 주세요.');
+    var meta = await fetchBook(book.id), task = meta.sheets.filter(function (s) { return s.title === K.KIT.TASK_SHEET; })[0];
+    if (!task || duplicateRowsSignature(task.rows) !== snap.rows) throw new Error('시트 내용이 바뀌었어요. 새로고침해 주세요.');
+    var blocked = Object.create(null);
+    var ranges = meta.sheets.map(function (s) { return q(s.title); });
+    var formulas = await gapi('GET', API.sheets + '/' + book.id + '/values:batchGet?' + ranges.map(function (r) { return 'ranges=' + enc(r); }).join('&') + '&valueRenderOption=FORMULA');
+    if (!formulas.valueRanges || formulas.valueRanges.length !== ranges.length) throw new Error('시트 연결을 확인하지 못해 중복 ID 정리를 중단했어요.');
+    function findReferences(rows, si) {
+      rows.forEach(function (row, ri) { row.forEach(function (value, ci) {
+        if (meta.sheets[si].title === K.KIT.TASK_SHEET && ri > 0 && ci === snap.col) return;
+        var text = String(value == null ? '' : value);
+        snap.ids.forEach(function (id) { if (text.indexOf(id) >= 0) blocked[id] = true; });
+      }); });
+    }
+    (formulas.valueRanges || []).forEach(function (range, si) { findReferences(range.values || [], si); findReferences(meta.sheets[si].rows, si); });
+    var page = '', calendars = [];
+    do {
+      var list = await gapi('GET', API.cal + '/users/me/calendarList?maxResults=250' + (page ? '&pageToken=' + enc(page) : ''));
+      calendars = calendars.concat(list.items || []); page = list.nextPageToken || '';
+    } while (page);
+    if (calendars.some(function (c) { return !c.id || (c.accessRole !== 'owner' && c.accessRole !== 'writer'); })) throw new Error('일부 캘린더의 비공개 일정은 확인할 수 없어 중복 ID 정리를 중단했어요.');
+    for (var i = 0; i < calendars.length; i++) {
+      page = '';
+      do {
+        var events = await gapi('GET', API.cal + '/calendars/' + enc(calendars[i].id) + '/events?maxResults=2500&showDeleted=false' + (page ? '&pageToken=' + enc(page) : ''));
+        (events.items || []).forEach(function (ev) {
+          var text = JSON.stringify(ev);
+          snap.ids.forEach(function (id) { if (text.indexOf(id) >= 0) blocked[id] = true; });
+        });
+        page = events.nextPageToken || '';
+      } while (page);
+    }
+    var latest = await fetchBook(book.id), current = latest.sheets.filter(function (s) { return s.title === K.KIT.TASK_SHEET; })[0];
+    if (!current || duplicateRowsSignature(current.rows) !== snap.rows || JSON.stringify(latest.sheets.map(function (s) { return [s.title, s.rows]; })) !== JSON.stringify(meta.sheets.map(function (s) { return [s.title, s.rows]; }))) throw new Error('시트 내용이 바뀌었어요. 새로고침해 주세요.');
+    var used = Object.create(null), changes = [];
+    current.rows.slice(1).forEach(function (r) { used[String(r[snap.col] == null ? '' : r[snap.col]).trim()] = true; });
+    snap.ids.forEach(function (id) {
+      if (blocked[id]) return;
+      snap.groups[id].slice(1).forEach(function (row) {
+        var next; do { next = 'T' + utils.getUuid().replace(/-/g, '').toUpperCase(); } while (used[next]);
+        used[next] = true; changes.push({ row: row + 1, before: current.rows[row][snap.col], after: next });
+      });
+    });
+    if (changes.length) {
+      var logKey = 'kitDuplicateLog:' + book.id;
+      var log = JSON.parse(store.get(logKey) || '[]');
+      var entry = { at: new Date().toISOString(), state: 'prepared', changes: changes };
+      log.push(entry); store.set(logKey, JSON.stringify(log));
+      if (store.get(logKey) !== JSON.stringify(log)) throw new Error('변경 기록을 저장하지 못해 중복 ID 정리를 중단했어요.');
+      var col = colName(snap.col + 1);
+      await gapi('POST', API.sheets + '/' + book.id + '/values:batchUpdate', { valueInputOption: 'RAW', data: changes.map(function (c) { return { range: q(K.KIT.TASK_SHEET) + '!' + col + c.row, values: [[c.after]] }; }) });
+      entry.state = 'written'; store.set(logKey, JSON.stringify(log));
+      changes.forEach(function (c) { console.info('[GTD 중복 ID 정리]', JSON.stringify(c)); });
+    }
+    await loadBook(book.id); K.freshExecution();
+    var view = clone(K.getAppData()); view.duplicateIds = detectDuplicates();
+    return { count: changes.length, blocked: count - changes.length, view: view };
+  }
+
   async function call(fn, args) {
     await ready;
     return serial(async function () {
       K.freshExecution();
+      if (fn === 'repairDuplicateIds') return repairDuplicates();
       refreshIfStale();
       var t = today();
       // 화면에 필요한 캘린더를 먼저 읽어 둔다 (이번 주 + 요청 범위)
@@ -4188,6 +4278,8 @@ function installFromEditor() {
       var res = K.fn(name).apply(null, [''].concat(args || []));
       if (res && res.nextId && (fn === 'completeTask' || fn === 'skipTask')) recurrenceParents[res.nextId] = String(args[0]);
       if (fn === 'setCalendars' || fn === 'setWriteCalendar') { dropCal(); await preloadCal(K.weekStartYmd_(t), 7); res = { ok: true, view: clone(K.getAppData()) }; }
+      if (fn === 'getAppData') res.duplicateIds = detectDuplicates();
+      else if (res && res.view) res.view.duplicateIds = detectDuplicates();
       saveLater(); saveSnap();
       return clone(res);
     });
