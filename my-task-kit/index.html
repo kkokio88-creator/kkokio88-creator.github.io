@@ -82,6 +82,32 @@
   .cap { display: flex; align-items: center; gap: 10px; border-radius: 22px; padding: 8px 8px 8px 18px; position: relative;
     border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, #8B8CFF, #FF8FCF, #7FDDF5) border-box;
     box-shadow: 0 10px 30px rgba(91, 92, 246, .16); }
+  /* 메모: 오늘 탭 입력창의 [할 일 | 메모] 칩, 메모 화면(왼쪽 목록 · 오른쪽 상세) */
+  .capmode { display: flex; align-items: center; gap: 8px; margin: 12px 2px 0; }
+  .capmode .cm { min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--fill); color: var(--t3); font-size: 15px; font-weight: 700; }
+  .capmode .cm[aria-pressed="true"] { background: var(--g); color: #fff; }
+  .capmode .cmh { margin-left: auto; font-size: 13px; color: var(--t4); }
+  .cap textarea { display: none; flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; font-size: 17px; font-weight: 500; line-height: 1.55; padding: 13px 0; resize: none; min-height: 110px; max-height: 40vh; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cap textarea::placeholder { color: var(--t4); }
+  .cap.memo { align-items: flex-start; } .cap.memo input { display: none; } .cap.memo textarea { display: block; } .cap.memo #capBtn { display: none; }
+  .cap .capsave { display: none; }
+  .cap.memo button.capsave { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 72px; height: 48px; padding: 0 18px; margin-top: 6px; font-size: 16px; font-weight: 700; }
+  .mm { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 14px; }
+  .mtools { display: flex; gap: 8px; align-items: center; } .mtools .field { margin: 0; flex: 1; min-width: 0; } .mtools .pillbtn { min-height: 48px; flex: none; }
+  .mrows { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .mrow { display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; min-height: 64px; background: var(--card); }
+  .mrow.on { background: var(--fill); box-shadow: inset 0 0 0 2px #8B8CFF; }
+  .mrow .rt { display: block; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mrow .rp { display: block; font-size: 14px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .mrow .ri { display: block; font-size: 12.5px; color: var(--t4); margin-top: 2px; }
+  .mrow .pn { color: #F5A524; margin-right: 4px; vertical-align: -2px; }
+  .mdet .mtitle { margin: 0; font-size: 22px; font-weight: 800; }
+  .mdet .mbody { display: block; margin: 10px 0 0; min-height: 240px; line-height: 1.6; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; color: inherit; }
+  .mdet .mst { margin: 8px 2px 0; font-size: 13.5px; color: var(--t3); min-height: 20px; }
+  .mdet .macts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .mdet .macts .pillbtn { min-height: 48px; }
+  .mdet .mbackb { display: none; }
+  @media (max-width: 1023px) { #moreBody.memodet > .eyebrow, #moreBody.memodet .mhd { display: none; } }
+  @media (max-width: 1023px) { .mm { display: block; } .mm.det .mlist { display: none; } .mm:not(.det) .mdet { display: none; } .mdet .mbackb { display: inline-flex; align-items: center; gap: 2px; padding: 10px 12px 8px 0; min-height: 44px; } .capmode .cmh { display: none; } }
   .cap .spark { color: var(--g); flex: none; animation: twinkle 2.6s ease-in-out infinite; }
   @keyframes twinkle { 0%, 100% { opacity: .55; transform: scale(.9) rotate(0deg); } 50% { opacity: 1; transform: scale(1.08) rotate(15deg); } }
   .cap input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 18px; font-weight: 600; padding: 15px 0; }
@@ -852,8 +878,11 @@
           <div class="capwrap"><form class="cap" id="capForm" autocomplete="off">
             <span class="spark"><svg class="i" data-i="sparkle" width="20" height="20"></svg></span>
             <input id="capInput" placeholder="떠오르는 일을 적어 보세요" enterkeyhint="done">
+            <textarea id="capMemo" rows="3" maxlength="10200" placeholder="첫 줄은 제목, 줄바꿈 아래는 내용이에요" aria-label="메모 쓰기"></textarea>
             <button type="submit" aria-label="담기" id="capBtn"><span class="mp"><svg class="i" data-i="plus" width="22" height="22"></svg></span><span class="mc2"><svg class="i" data-i="check" width="22" height="22"></svg></span></button>
+            <button type="submit" class="cta capsave" id="capSave">저장</button>
           </form></div>
+          <div class="capmode" id="capMode" role="group" aria-label="적을 종류"><button type="button" class="cm" data-capmode="task" aria-pressed="true">할 일</button><button type="button" class="cm" data-capmode="memo" aria-pressed="false">메모</button><span class="cmh" id="capHint"></span></div>
           <div id="todayA"></div>
         </div>
         <div class="colB" id="todayB"></div>
@@ -1014,7 +1043,7 @@
         .then(function (r) { if (!r.ok) throw new Error('서버 응답 오류 (' + r.status + ')'); return r.json(); })
         .then(function (j) { if (!j.ok) throw new Error(j.error === '알 수 없는 요청입니다.' ? '이 기능은 새 버전에서 쓸 수 있어요. 시트의 코드를 업데이트해 주세요' : j.error || '알 수 없는 오류'); return j.result; });
     }
-    var WEB = { getMemos: 'webMemos', saveMemo: 'webSaveMemo', deleteMemo: 'webDeleteMemo', getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', repairDuplicateIds: 'webRepairDuplicateIds', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
+    var WEB = { getMemos: 'webMemos', saveMemo: 'webSaveMemo', deleteMemo: 'webDeleteMemo', restoreMemo: 'webRestoreMemo', pinMemo: 'webPinMemo', getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', repairDuplicateIds: 'webRepairDuplicateIds', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
       getCalendar: 'webCalendar', addRoutine: 'webAddRoutine', reviewDone: 'webReviewDone', updateTask: 'webUpdate', planDay: 'webPlanDay', undoTask: 'webUndo', notify: 'webNotify', getAll: 'webAll', getWeekly: 'webWeekly', sendWeekly: 'webSendWeekly', addAction: 'webAddAction', setProject: 'webSetProject', mergeProject: 'webMergeProject', focusMany: 'webFocusMany', getCalendars: 'webCalendars', setCalendars: 'webSetCalendars', timebox: 'webTimebox', placeTask: 'webPlaceTask', unplaceTask: 'webUnplaceTask', getTaskDetail: 'webTaskDetail', saveDetail: 'webSaveDetail', setNext: 'webSetNext', setProjectInfo: 'webSetProjectInfo', inboxSeen: 'webInboxSeen', revertAi: 'webRevertAi', applyAi: 'webApplyAi', rejectAi: 'webRejectAi', closeDay: 'webCloseDay', nowPicks: 'webNowPicks', triageMany: 'webTriageMany', applyAiMany: 'webApplyAiMany', reopenTask: 'webReopen', setWriteCalendar: 'webSetWriteCalendar', moveEvent: 'webMoveEvent' };
     return new Promise(function (ok, no) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(no); r[WEB[fn]].apply(r, [KEY].concat(args)); });
   }
@@ -2159,7 +2188,7 @@
         .catch(function (err) { b.disabled = false; toast(/권한|authoriz|permission/i.test(err.message) ? calPermMsg() : err.message); });
     }
     if ((b = e.target.closest('[data-more]'))) { listMore = true; return renderToday(); }
-    if ((b = e.target.closest('[data-ex]'))) { var ci = $('capInput'); if (ci) { ci.value = b.getAttribute('data-ex'); ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length); } return; }
+    if ((b = e.target.closest('[data-ex]'))) { var ci = $('capInput'); if (ci) { setCapMode('task'); ci.value = b.getAttribute('data-ex'); ci.focus(); ci.setSelectionRange(ci.value.length, ci.value.length); } return; }
     if ((b = e.target.closest('[data-shutdown]'))) return openShutdown();
     if ((b = e.target.closest('.swr[data-id]')) && (e.shiftKey || e.metaKey || e.ctrlKey || Object.keys(sel).length)) { e.preventDefault(); return toggleSel(b.getAttribute('data-id')); }
     if ((b = e.target.closest('[data-id]'))) return openTaskShared(b);
@@ -2231,7 +2260,8 @@
 
   // 담기: ＋→✓ 모핑 + 수집함으로 날아가는 점
   $('capForm').addEventListener('submit', function (e) {
-    e.preventDefault(); var v = $('capInput').value.trim(); if (!v) return;
+    e.preventDefault(); if (capMode === 'memo') return saveCapMemo();
+    var v = $('capInput').value.trim(); if (!v) return;
     $('capInput').value = '';
     var cb = $('capBtn'); cb.classList.add('ok'); setTimeout(function () { cb.classList.remove('ok'); }, 900);
     var target = isPC() ? document.querySelector('.side [data-go=today]') : document.querySelector('.tabbar [data-go=today]');
@@ -2246,6 +2276,49 @@
         else toast('보내지 못했어요 (' + (e && e.message || '오류') + ') · 보관해 두었어요');
       });
   });
+
+  // 메모 쓰기(오늘 탭): [할 일 | 메모] 칩. 메모는 첫 줄=제목, 줄바꿈 이후=내용. 온라인에서만 저장, 나가도 초안은 이 기기에 남는다
+  var MEMO_TITLE_MAX = 100, MEMO_CONTENT_MAX = 10000, capMode = 'task', capSaving = false, MEMO_DRAFT = 'kitMemo:draft';
+  function splitMemo(text) {
+    var t = String(text || '').replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, ''), i = t.indexOf('\n');
+    return { title: (i < 0 ? t : t.slice(0, i)).trim(), content: i < 0 ? '' : t.slice(i + 1).replace(/^(?:[ \t]*\n)+/, '').replace(/\s+$/, '') };
+  }
+  function autosize(el, max) { el.style.height = 'auto'; var h = el.scrollHeight; el.style.height = (max ? Math.min(h, max) : h) + 'px'; }
+  function capFocus() { var el = capMode === 'memo' ? $('capMemo') : $('capInput'); if (el) el.focus(); }
+  function setCapMode(m) {
+    if (m === capMode) return;
+    var inp = $('capInput'), ta = $('capMemo');
+    if (m === 'memo' && inp.value.trim() && !ta.value) { ta.value = inp.value; inp.value = ''; }
+    if (m === 'task' && !inp.value && ta.value && ta.value.indexOf('\n') < 0) { inp.value = ta.value; ta.value = ''; try { localStorage.removeItem(MEMO_DRAFT); } catch (e) {} }
+    capMode = m; $('capForm').classList.toggle('memo', m === 'memo');
+    document.querySelectorAll('[data-capmode]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-capmode') === m ? 'true' : 'false'); });
+    $('capHint').textContent = m === 'memo' ? '⌘/Ctrl + Enter로 저장' : '';
+    if (m === 'memo') autosize(ta, Math.round(window.innerHeight * .4)); else ta.style.height = '';
+  }
+  function saveCapMemo() {
+    if (capSaving) return;
+    var ta = $('capMemo'), r = splitMemo(ta.value);
+    if (!r.title && !r.content) { ta.focus(); return; }
+    if (!r.title) return toast('첫 줄에 제목을 적어 주세요');
+    if (r.title.length > MEMO_TITLE_MAX) return toast('제목은 ' + MEMO_TITLE_MAX + '자까지예요 (지금 ' + r.title.length + '자)');
+    if (r.content.length > MEMO_CONTENT_MAX) return toast('내용은 1만 자까지예요 (지금 ' + r.content.length + '자)');
+    if (navigator.onLine === false) return toast('인터넷 연결 후 저장해 주세요');
+    capSaving = true; $('capSave').disabled = true;
+    var sent = ta.value;
+    call('saveMemo', '', r.title, r.content).then(function () {
+      if (ta.value === sent) { ta.value = ''; autosize(ta, Math.round(window.innerHeight * .4)); try { localStorage.removeItem(MEMO_DRAFT); } catch (e) {} }
+      memoStale = true; toast('메모를 남겼어요');
+    }).catch(function (e) { toast((e && e.message) || '저장하지 못했어요 · 적은 내용은 그대로 두었어요'); })
+      .then(function () { capSaving = false; $('capSave').disabled = false; });
+  }
+  (function () {
+    var ta = $('capMemo');
+    document.querySelectorAll('[data-capmode]').forEach(function (b) { b.addEventListener('click', function () { setCapMode(b.getAttribute('data-capmode')); capFocus(); }); });
+    ta.addEventListener('input', function () { autosize(ta, Math.round(window.innerHeight * .4)); try { if (ta.value.trim()) localStorage.setItem(MEMO_DRAFT, ta.value); else localStorage.removeItem(MEMO_DRAFT); } catch (e) {} });
+    ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveCapMemo(); } });
+    var d = ''; try { d = localStorage.getItem(MEMO_DRAFT) || ''; } catch (e) {}
+    if (d.trim()) { ta.value = d; setCapMode('memo'); $('capHint').textContent = '저장하지 못한 메모를 불러왔어요'; }
+  })();
 
   // '#'을 치면 열린 프로젝트 이름을 칩으로 보여 준다(띄어쓰기·숫자로 시작하는 이름도 서버가 이름을 알고 있어 알아듣는다)
   (function () {
@@ -3046,6 +3119,7 @@
   }
   function captureCalEvent(title) {
     go('today', true);
+    if (typeof setCapMode === 'function') setCapMode('task');
     var input = $('capInput');
     input.value = title; input.focus(); input.setSelectionRange(title.length, title.length);
   }
@@ -3345,40 +3419,121 @@
   }
   var navFrom = 'more'; // 'more' = 더보기 타일에서 연 화면(뒤로가기 보임) · 'side' = 사이드바·오늘 칩에서 연 화면(숨김)
   function backBtn() { if (navFrom === 'side') return ''; return '<button class="eyebrow" data-m="back" style="display:inline-flex;align-items:center;gap:2px;padding:10px 12px 8px 0;min-height:44px">' + svg('chevL', 18) + '더보기</button>'; }
-  function showMore() { document.querySelectorAll('[data-go]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-go') === 'more'); }); document.querySelectorAll('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'p-more'); }); $('main').classList.add('narrow'); closeSheet(); window.scrollTo(0, 0); }
-  var memos = [];
+  function showMore() { document.querySelectorAll('[data-go]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-go') === 'more'); }); document.querySelectorAll('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'p-more'); }); $('main').classList.remove('mid'); $('main').classList.add('narrow'); closeSheet(); window.scrollTo(0, 0); }
+  // 메모 화면(프로젝트처럼 왼쪽 목록 · 오른쪽 상세, 모바일은 목록 -> 상세). 저장은 온라인만, 쓰는 동안 자동 저장, 못 보낸 글은 이 기기에 초안으로 남긴다
+  var memos = [], memoStale = true, memoSel = '', memoNew = false, memoQ = '', memoTimer = 0, memoBusy = false, memoAgain = false, MEMO_EDIT = 'kitMemo:edit';
+  function memoShown() {
+    var q = memoQ.trim().toLowerCase(), list = memos.filter(function (m) { return !q || (m.title + '\n' + m.content).toLowerCase().indexOf(q) >= 0; });
+    return list.map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { return (b.m.pinned ? 1 : 0) - (a.m.pinned ? 1 : 0) || (a.m.updated < b.m.updated ? 1 : a.m.updated > b.m.updated ? -1 : a.i - b.i); }).map(function (x) { return x.m; });
+  }
+  function memoWhen(s) { var m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(String(s || '')); if (!m) return ''; var d = new Date(), t = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); return m[1] + '-' + m[2] + '-' + m[3] === t ? (m[4] || '오늘') : Number(m[2]) + '/' + Number(m[3]); }
+  function memoFull(s) { var m = /^\d{4}-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(String(s || '')); return m ? Number(m[1]) + '/' + Number(m[2]) + (m[3] ? ' ' + m[3] : '') : ''; }
+  function memoFind(id) { for (var i = 0; i < memos.length; i++) if (memos[i].id === id) return memos[i]; return null; }
+  function memoSt(msg) { var el = $('mSt'); if (el) el.textContent = msg; }
+  function memoOnline() { if (navigator.onLine === false) { toast('인터넷 연결 후 해 주세요'); return false; } return true; }
   function openMemos() {
-    showMore();
-    $('moreBody').innerHTML = backBtn() + '<div class="h1">메모</div><p class="sub2">메모는 온라인에서 저장돼요.</p><form id="memoAdd" style="display:flex;gap:8px;margin:16px 0"><input class="field" id="memoTitle" aria-label="새 메모 제목" placeholder="새 메모 제목" maxlength="500" style="margin:0;flex:1"><button class="pillbtn" type="submit">추가</button></form><div id="memoList">불러오는 중...</div>';
-    $('memoAdd').onsubmit = function (e) {
-      e.preventDefault(); var input = $('memoTitle'), title = input.value.trim();
-      if (!title) { input.focus(); return; }
-      if (navigator.onLine === false) { toast('인터넷 연결 후 저장해 주세요'); return; }
-      var button = this.querySelector('button'); button.disabled = true;
-      call('saveMemo', '', title, '').then(function () { input.value = ''; return refreshMemos(); }).catch(function (e) { toast(e.message || '저장하지 못했어요'); }).then(function () { button.disabled = false; });
-    };
-    refreshMemos();
+    memoFlush(); showMore(); $('main').classList.remove('narrow'); $('main').classList.add('mid');
+    memoSel = ''; memoNew = false; memoQ = '';
+    $('moreBody').innerHTML = backBtn() + '<div class="mhd"><div class="h1">메모</div><p class="sub2">메모는 온라인에서 저장돼요. 오늘 탭에서 \'메모\'를 골라 바로 적을 수도 있어요.</p></div>' +
+      '<div class="mm" id="mm"><div class="mlist"><div class="mtools"><input class="field" id="memoQ" type="search" aria-label="메모 검색" placeholder="메모 검색" autocomplete="off"><button type="button" class="pillbtn" data-mnew>새 메모</button></div><div class="mrows" id="memoList">불러오는 중...</div></div><div class="mdet" id="memoDet"></div></div>';
+    if (memos.length) { memoDraw(); memoDet(); }
+    call('getMemos').then(function (list) {
+      if (!$('memoList')) return;
+      var editing = memoSel && $('mTitle') && memoDirtyNow();
+      memos = list; memoStale = false;
+      if (!editing) { memoSel = memoSel && memoFind(memoSel) ? memoSel : (isPC() && !memoNew ? ((memoShown()[0] || {}).id || '') : ''); memoDet(); }
+      memoDraw();
+    }).catch(function (e) { if ($('memoList')) $('memoList').textContent = (e && e.message) || '메모를 불러오지 못했어요'; });
   }
-  function refreshMemos() {
-    return call('getMemos').then(function (list) { memos = list; drawMemos(); }).catch(function (e) { if ($('memoList')) $('memoList').textContent = e.message || '메모를 불러오지 못했어요'; });
+  function memoDraw() {
+    var el = $('memoList'); if (!el) return;
+    var list = memoShown();
+    el.innerHTML = list.length ? list.map(function (m) {
+      var first = (String(m.content).split('\n').filter(function (l) { return l.trim(); })[0] || '').trim();
+      return '<button type="button" class="mrow' + (m.id === memoSel ? ' on' : '') + '" data-mopen="' + esc(m.id) + '"><span class="rt">' + (m.pinned ? '<span class="pn" aria-label="고정">' + svg('star', 14) + '</span>' : '') + esc(m.title) + '</span><span class="rp">' + (first ? esc(first) : '내용 없음') + '</span><span class="ri">' + esc(memoWhen(m.updated)) + '</span></button>';
+    }).join('') : '<p class="sub2">' + (memoQ.trim() ? '찾는 메모가 없어요' : '아직 메모가 없어요 · 오늘 탭에서 \'메모\'를 골라 적어 보세요') + '</p>';
+    $('mm').classList.toggle('det', !!(memoSel || memoNew)); $('moreBody').classList.toggle('memodet', !!(memoSel || memoNew));
   }
-  function drawMemos() {
-    if (!$('memoList')) return;
-    $('memoList').innerHTML = memos.length ? memos.map(function (m, i) { return '<details class="card" style="margin-bottom:8px;padding:12px 16px"><summary style="cursor:pointer;min-height:44px;font-weight:700">' + esc(m.title) + '</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(m.content || '내용 없음') + '</p><button type="button" class="pillbtn" data-memo-edit="' + i + '">수정</button> <button type="button" class="pillbtn" data-memo-delete="' + i + '">삭제</button></details>'; }).join('') : '<p class="sub2">아직 메모가 없어요.</p>';
+  function memoDet() {
+    var el = $('memoDet'); if (!el) return;
+    var m = memoSel ? memoFind(memoSel) : null;
+    $('mm').classList.toggle('det', !!(memoSel || memoNew)); $('moreBody').classList.toggle('memodet', !!(memoSel || memoNew));
+    if (!m && !memoNew) { el.innerHTML = '<div class="card"><div class="empty">' + tile('file', 'green', 26) + '<br>메모를 고르거나 \'새 메모\'를 눌러 주세요</div></div>'; return; }
+    el.innerHTML = '<button type="button" class="eyebrow mbackb" data-mback>' + svg('chevL', 18) + '메모 목록</button>' +
+      '<input class="field mtitle" id="mTitle" aria-label="메모 제목" placeholder="제목" maxlength="' + MEMO_TITLE_MAX + '" autocomplete="off">' +
+      '<textarea class="field mbody" id="mBody" aria-label="메모 내용" placeholder="내용을 적어 보세요. Enter로 줄을 바꿔요" maxlength="' + MEMO_CONTENT_MAX + '"></textarea>' +
+      '<div class="mst" id="mSt" aria-live="polite"></div>' +
+      '<div class="macts">' + (m ? '<button type="button" class="pillbtn" data-mpin>' + (m.pinned ? '고정 해제' : '위에 고정') + '</button><button type="button" class="pillbtn" data-mtask>할 일로 보내기</button><button type="button" class="pillbtn" data-mdel>삭제</button>' : '') + '</div>';
+    var title = m ? m.title : '', body = m ? m.content : '', msg = m ? ('마지막 수정 ' + memoFull(m.updated)).trim() : '제목을 적으면 저장돼요';
+    var dr = null; try { dr = JSON.parse(localStorage.getItem(MEMO_EDIT) || 'null'); } catch (e) {}
+    if (dr && dr.id === (m ? m.id : '') && (dr.title !== title || dr.content !== body)) { title = dr.title; body = dr.content; msg = '저장하지 못한 내용을 불러왔어요'; memoTimer = setTimeout(memoPersist, 800); }
+    $('mTitle').value = title; $('mBody').value = body; autosize($('mBody')); memoSt(msg);
+  }
+  function memoDirtyNow() { var dr = null; try { dr = JSON.parse(localStorage.getItem(MEMO_EDIT) || 'null'); } catch (e) {} return !!(memoTimer || memoBusy || dr); }
+  function memoEdited() {
+    var ti = $('mTitle'), bo = $('mBody'); if (!ti || !bo) return;
+    autosize(bo);
+    try { localStorage.setItem(MEMO_EDIT, JSON.stringify({ id: memoSel, title: ti.value, content: bo.value })); } catch (e) {}
+    memoSt('저장 대기 중...'); clearTimeout(memoTimer); memoTimer = setTimeout(memoPersist, 800);
+  }
+  function memoFlush() { if (memoTimer) { clearTimeout(memoTimer); memoTimer = 0; memoPersist(); } }
+  function memoPersist() {
+    memoTimer = 0;
+    var ti = $('mTitle'), bo = $('mBody'); if (!ti || !bo) return;
+    if (memoBusy) { memoAgain = true; return; }
+    var title = ti.value.replace(/\s*[\r\n]+\s*/g, ' ').trim(), content = bo.value, id = memoSel;
+    if (!title) return memoSt('제목을 적으면 저장돼요');
+    if (navigator.onLine === false) return memoSt('인터넷 연결 후 저장돼요 · 적은 내용은 이 기기에 남아 있어요');
+    memoBusy = true; memoSt('저장 중...');
+    call('saveMemo', id, title, content).then(function (r) {
+      memoBusy = false;
+      var m = memoFind(r.id);
+      if (!m) { m = { id: r.id, pinned: false }; memos.unshift(m); }
+      m.title = title; m.content = content; m.updated = r.updated || m.updated; m.created = r.created || m.created;
+      if (memoNew && !memoSel) { memoSel = r.id; memoNew = false; }
+      var same = $('mTitle') && memoSel === r.id && $('mTitle').value.replace(/\s*[\r\n]+\s*/g, ' ').trim() === title && $('mBody').value === content;
+      if (same || !$('mTitle')) { try { localStorage.removeItem(MEMO_EDIT); } catch (e) {} }
+      if (memoSel === r.id) memoSt('저장됨 · ' + memoFull(m.updated));
+      memoDraw();
+      if (memoAgain) { memoAgain = false; memoPersist(); }
+    }).catch(function (e) { memoBusy = false; memoAgain = false; memoSt((e && e.message) || '저장하지 못했어요 · 적은 내용은 이 기기에 남아 있어요'); });
+  }
+  function memoOpen(id) { memoFlush(); memoSel = id; memoNew = false; memoDraw(); memoDet(); }
+  function memoUndoToast(msg, fn) {
+    toast(msg); var t = $('toast'); t.classList.add('act');
+    var b = document.createElement('button'); b.className = 'undo'; b.textContent = '되돌리기';
+    b.onclick = function () { t.classList.remove('on'); fn(); }; t.appendChild(b);
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 6500);
+  }
+  function memoDelete() {
+    var m = memoFind(memoSel); if (!m || !memoOnline()) return;
+    clearTimeout(memoTimer); memoTimer = 0; try { localStorage.removeItem(MEMO_EDIT); } catch (e) {}
+    call('deleteMemo', m.id).then(function () {
+      var at = memos.indexOf(m); memos.splice(at, 1); memoSel = ''; memoNew = false;
+      if ($('mm')) { if (isPC()) memoSel = (memoShown()[0] || {}).id || ''; memoDraw(); memoDet(); }
+      memoUndoToast('메모를 지웠어요', function () {
+        if (!memoOnline()) return;
+        call('restoreMemo', m.id).then(function () { memos.splice(Math.min(at, memos.length), 0, m); if ($('mm')) { memoSel = isPC() ? m.id : ''; memoDraw(); memoDet(); } toast('되돌렸어요'); }).catch(function (e) { toast((e && e.message) || '되돌리지 못했어요'); });
+      });
+    }).catch(function (e) { toast((e && e.message) || '삭제하지 못했어요'); });
   }
   $('moreBody').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-memo-edit], [data-memo-delete]'); if (!b) return;
-    var deleting = b.hasAttribute('data-memo-delete'), m = memos[Number(b.getAttribute(deleting ? 'data-memo-delete' : 'data-memo-edit'))]; if (!m) return;
-    if (deleting) {
-      if (!confirm('이 메모를 삭제할까요?')) return;
-      if (navigator.onLine === false) { toast('인터넷 연결 후 삭제해 주세요'); return; }
-      b.disabled = true; call('deleteMemo', m.id).then(refreshMemos).catch(function (e) { b.disabled = false; toast(e.message || '삭제하지 못했어요'); }); return;
-    }
-    var box = b.closest('details'); box.innerHTML = '<form class="memoEdit"><input class="field" name="title" aria-label="메모 제목" maxlength="500" required><textarea class="field" name="content" aria-label="메모 내용" maxlength="40000" rows="8"></textarea><button class="pillbtn" type="submit">저장</button> <button class="pillbtn" type="button" data-memo-cancel>취소</button></form>';
-    var form = box.querySelector('form'); form.elements.title.value = m.title; form.elements.content.value = m.content;
-    form.querySelector('[data-memo-cancel]').onclick = drawMemos;
-    form.onsubmit = function (ev) { ev.preventDefault(); if (navigator.onLine === false) { toast('인터넷 연결 후 저장해 주세요'); return; } var button = form.querySelector('[type=submit]'); button.disabled = true; call('saveMemo', m.id, form.elements.title.value, form.elements.content.value).then(refreshMemos).catch(function (err) { button.disabled = false; toast(err.message || '저장하지 못했어요'); }); };
+    var b = e.target.closest('[data-mopen], [data-mnew], [data-mback], [data-mpin], [data-mdel], [data-mtask]'); if (!b || !$('mm')) return;
+    if (b.hasAttribute('data-mopen')) return memoOpen(b.getAttribute('data-mopen'));
+    if (b.hasAttribute('data-mnew')) { memoFlush(); memoSel = ''; memoNew = true; memoDraw(); memoDet(); return $('mTitle') && $('mTitle').focus(); }
+    if (b.hasAttribute('data-mback')) { memoFlush(); memoSel = ''; memoNew = false; memoDraw(); memoDet(); return; }
+    var m = memoFind(memoSel); if (!m) return;
+    if (b.hasAttribute('data-mdel')) return memoDelete();
+    if (!memoOnline()) return;
+    if (b.hasAttribute('data-mpin')) { var to = !m.pinned; return call('pinMemo', m.id, to).then(function () { m.pinned = to; memoDraw(); memoDet(); }).catch(function (e) { toast((e && e.message) || '고정하지 못했어요'); }); }
+    if (b.hasAttribute('data-mtask')) { memoFlush(); return call('addTasks', m.title).then(function (r) { setView(r.view); flushOutbox(); toast('할 일로 보냈어요 · 오늘 탭에서 확인해요'); }).catch(function (e) { toast((e && e.message) || '보내지 못했어요'); }); }
   });
+  $('moreBody').addEventListener('input', function (e) {
+    if (e.target.id === 'memoQ') { memoQ = e.target.value; memoDraw(); return; }
+    if (e.target.id === 'mTitle' || e.target.id === 'mBody') memoEdited();
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) memoFlush(); });
+  window.addEventListener('pagehide', memoFlush);
   function renderMore() {
     var d = data || { counts: {} };
     // 앱 아이콘처럼 2열 타일. 같은 종류끼리 묶는다. data-m · id는 예전 줄과 같게 둔다(단축키·테스트가 씀)
@@ -4089,7 +4244,7 @@
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.row[tabindex], .row[data-m], .row[data-wid], .row[data-pjid], .row[data-aid]')) { e.preventDefault(); e.target.click(); return; }
     if (e.key === 'Escape') { if (!$('sheet').classList.contains('on') && Object.keys(sel).length) { clearSel(); return; } closeSheet(); if ($('fm').classList.contains('on')) closeFocus(false); return; }
     var tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || e.target.isContentEditable || e.metaKey || e.ctrlKey) return;
+    if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable || e.metaKey || e.ctrlKey) return;
     if (e.key === '[' && isPC()) { e.preventDefault(); toggleSide(); return; }
     if (!$('sheet').classList.contains('on')) {
       if (e.key === '/') { e.preventDefault(); return openSearch(); }
@@ -4101,7 +4256,7 @@
       if (fw && e.key === 'x') { e.preventDefault(); var nx = nextRow(fw); completeRow(fw); if (nx) nx.focus(); return; }
       if (fw && e.key === 's') { e.preventDefault(); return toggleStar(fw.getAttribute('data-id')); }
     }
-    if (e.key === 'n') { e.preventDefault(); go('today'); setTimeout(function () { $('capInput').focus(); }, 30); }
+    if (e.key === 'n') { e.preventDefault(); go('today'); setTimeout(capFocus, 30); }
     if ($('p-inbox').classList.contains('on') && ib.items[ib.i] && !$('sheet').classList.contains('on')) {
       var bigs = document.querySelectorAll('#inboxBody .big'), n = +e.key;
       if (n >= 1 && n <= bigs.length) return bigs[n - 1].click();
@@ -4480,7 +4635,7 @@
     L.push('## 탭');
     L.push('- [업무]: 할 일 목록. 1행이 머리글, 2행부터 할 일 1개 = 1줄. 할 일은 여기만 고친다.');
     L.push('- [프로젝트]: 프로젝트(이름) · 완료 모습 · 만든 날 · ID · 상태(진행/보류/끝남) · 기한 · 마지막 검토일 · 단계 · 현재 단계 · 링크. 프로젝트의 목표(완료 모습)·상태·기한을 적을 때만 고친다. ID는 앱이 붙이는 번호(P-로 시작)이니 바꾸지 마. 새 프로젝트 줄은 이름만 적고 ID는 비워 둬(앱이 붙여). 완료 모습이 "[버림]"으로 시작하면 합치거나 되돌려서 없앤 프로젝트이니 쓰지 마. 앱 화면은 이름·할 일·진행률만 보여 주니, 시킨 경우가 아니면 완료 모습·단계 칸은 쓰지 마. 프로젝트의 "지금 할 일"은 앱이 목록 맨 위 안 끝낸 할 일로 자동 정해(★다음은 사용자가 "먼저 하기"를 눌렀을 때만).');
-    L.push('- [메모]: 할 일과 별도인 개인 메모. ID · 제목 · 내용 · 수정일. 사용자가 요청하지 않으면 읽거나 고치지 마. ID는 앱이 관리한다.');
+    L.push('- [메모]: 할 일과 별도인 개인 메모. ID · 제목 · 내용 · 수정일 · 만든시각 · 고정 · 삭제표시("삭제"면 지운 메모). 내용은 여러 줄이다. 사용자가 요청하지 않으면 읽거나 고치지 마. ID는 앱이 관리한다.');
     L.push('- [AI기록]: 네가 시트를 바꿀 때마다 한 줄씩 남기는 기록(아래 "기록 남기기"). 줄 추가만 한다.');
     L.push('- [AI제안]: 네가 "제안만" 올리는 곳(아래 "제안만 올릴 때"). 줄 추가만 한다. 상태·처리시각 칸은 앱이 고친다.');
     L.push('- [오늘], [_설정]: 앱이 쓰는 탭. 읽지도 고치지도 마.');
@@ -4929,7 +5084,7 @@
       if (!parts.length) return;
       var text = parts.filter(function (p, i) { return parts.indexOf(p) === i; }).join(' ').replace(/\s+/g, ' ').trim().slice(0, 300);
       history.replaceState(null, '', location.pathname + location.hash);
-      go('today'); $('capInput').value = text; setTimeout(function () { $('capInput').focus(); }, 300);
+      go('today'); setCapMode('task'); $('capInput').value = text; setTimeout(function () { $('capInput').focus(); }, 300);
       toast('공유한 내용이에요. ＋를 누르면 담겨요');
     } catch (e) {}
   })();

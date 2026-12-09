@@ -2560,48 +2560,78 @@ function rejectAiProposal(row, stamp) {
 }
 
 
-var MEMO_HEADERS_ = ['ID', '제목', '내용', '수정일'];
+// 열은 오른쪽 끝에만 늘린다(머리글 이름 변경·열 삭제 금지). '수정일'이 수정 시각, '삭제표시'가 '삭제'면 지운 메모(되돌릴 수 있게 줄은 남긴다)
+var MEMO_HEADERS_ = ['ID', '제목', '내용', '수정일', '만든시각', '고정', '삭제표시'];
+var MEMO_TITLE_MAX_ = 100, MEMO_CONTENT_MAX_ = 10000;
 function ensureMemoSheet_(ss) {
   var sh = ss.getSheetByName(KIT.MEMO_SHEET);
-  if (!sh) { sh = ss.insertSheet(KIT.MEMO_SHEET); sh.getRange(1, 1, 1, 4).setValues([MEMO_HEADERS_]); return; }
+  if (!sh) { sh = ss.insertSheet(KIT.MEMO_SHEET); sh.getRange(1, 1, 1, MEMO_HEADERS_.length).setValues([MEMO_HEADERS_]); return; }
   var head = readHeaders_(sh).map(function (x) { return String(x).trim(); });
   MEMO_HEADERS_.forEach(function (h) { if (head.indexOf(h) < 0) { var c = head.length + 1; if (c > sh.getMaxColumns()) sh.insertColumnsAfter(sh.getMaxColumns(), c - sh.getMaxColumns()); sh.getRange(1, c).setValue(h); head.push(h); } });
 }
 function memoInfo_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(KIT.MEMO_SHEET);
   if (!sh) throw new Error('시트 업데이트를 먼저 적용해 주세요.');
-  var headers = readHeaders_(sh), cols = {};
+  var headers = readHeaders_(sh), cols = {}, missing = false;
+  MEMO_HEADERS_.forEach(function (h) { if (headers.indexOf(h) < 0) missing = true; });
+  if (missing) { ensureMemoSheet_(ss); headers = readHeaders_(sh); } // 옛 메모 탭: 새 열을 오른쪽 끝에 붙인다
   MEMO_HEADERS_.forEach(function (h) { cols[h] = headers.indexOf(h) + 1; if (!cols[h]) throw new Error('메모 시트 머리글을 확인해 주세요.'); });
   return { ss: ss, sh: sh, cols: cols };
 }
 function memoText_(value) { return String(value || '').replace(/^ ( *[=+\-@])/, '$1'); }
 function memoCell_(value) { return /^ +[=+\-@]/.test(value) ? ' ' + value : textCell_(value); }
-function getMemos() {
-  var x = memoInfo_(), last = x.sh.getLastRow(); if (last < 2) return [];
+function memoRows_(x) {
+  var last = x.sh.getLastRow(); if (last < 2) return [];
   return x.sh.getRange(2, 1, last - 1, x.sh.getLastColumn()).getValues().map(function (r, i) {
-    return { id: String(r[x.cols.ID - 1] || ''), title: memoText_(r[x.cols['제목'] - 1]), content: memoText_(r[x.cols['내용'] - 1]), updated: String(r[x.cols['수정일'] - 1] || ''), row: i + 2 };
-  }).filter(function (m) { return /^M-/.test(m.id); }).reverse();
+    var c = function (h) { return r[x.cols[h] - 1]; };
+    return { id: String(c('ID') || ''), title: memoText_(c('제목')), content: memoText_(c('내용')), updated: String(c('수정일') || ''), created: String(c('만든시각') || ''),
+      pinned: String(c('고정') || '').trim() === '고정', deleted: String(c('삭제표시') || '').trim() === '삭제', row: i + 2 };
+  }).filter(function (m) { return /^M-/.test(m.id); });
+}
+/** 지우지 않은 메모(최근 줄이 앞). 고정·정렬은 화면이 한다 */
+function getMemos() {
+  return memoRows_(memoInfo_()).filter(function (m) { return !m.deleted; }).reverse();
+}
+function memoFind_(x, id) {
+  var matches = memoRows_(x).filter(function (m) { return m.id === id; });
+  if (matches.length !== 1) throw new Error('메모를 찾을 수 없어요.');
+  return matches[0];
 }
 function saveMemo(id, title, content) {
-  title = String(title || '').trim(); content = String(content || '').replace(/\r\n?/g, '\n');
+  title = String(title || '').replace(/\s*[\r\n]+\s*/g, ' ').trim(); content = String(content || '').replace(/\r\n?/g, '\n');
   if (!title) throw new Error('제목을 적어 주세요.');
-  if (content.length > 40000) throw new Error('내용은 4만 자까지 적을 수 있어요.');
+  if (title.length > MEMO_TITLE_MAX_) throw new Error('제목은 ' + MEMO_TITLE_MAX_ + '자까지 적을 수 있어요.');
+  if (content.length > MEMO_CONTENT_MAX_) throw new Error('내용은 1만 자까지 적을 수 있어요.');
   return withLock_(function () {
-    var x = memoInfo_(), matches = id ? getMemos().filter(function (m) { return m.id === id; }) : [];
-    if (id && matches.length !== 1) throw new Error('메모를 찾을 수 없어요.');
-    var row = id ? matches[0].row : x.sh.getLastRow() + 1, mid = id || 'M-' + newId_();
+    var x = memoInfo_(), found = id ? memoFind_(x, id) : null;
+    if (found && found.deleted) throw new Error('지운 메모예요.');
+    var row = found ? found.row : x.sh.getLastRow() + 1, mid = id || 'M-' + newId_(), stamp = nowStamp_(x.ss.getSpreadsheetTimeZone());
     x.sh.getRange(row, x.cols.ID).setValue(mid);
     x.sh.getRange(row, x.cols['제목']).setValue(memoCell_(title));
     x.sh.getRange(row, x.cols['내용']).setValue(memoCell_(content));
-    x.sh.getRange(row, x.cols['수정일']).setValue(nowStamp_(x.ss.getSpreadsheetTimeZone()));
-    return { id: mid };
+    x.sh.getRange(row, x.cols['수정일']).setValue(stamp);
+    if (!found) x.sh.getRange(row, x.cols['만든시각']).setValue(stamp);
+    return { id: mid, updated: stamp, created: found ? found.created : stamp };
+  });
+}
+function pinMemo(id, pinned) {
+  return withLock_(function () {
+    var x = memoInfo_(), m = memoFind_(x, id);
+    x.sh.getRange(m.row, x.cols['고정']).setValue(pinned ? '고정' : '');
+    return { ok: true, pinned: !!pinned };
   });
 }
 function deleteMemo(id) {
   return withLock_(function () {
-    var x = memoInfo_(), matches = getMemos().filter(function (m) { return m.id === id; });
-    if (matches.length !== 1) throw new Error('메모를 찾을 수 없어요.');
-    MEMO_HEADERS_.forEach(function (h) { x.sh.getRange(matches[0].row, x.cols[h]).setValue(''); });
+    var x = memoInfo_(), m = memoFind_(x, id);
+    x.sh.getRange(m.row, x.cols['삭제표시']).setValue('삭제');
+    return { ok: true };
+  });
+}
+function restoreMemo(id) {
+  return withLock_(function () {
+    var x = memoInfo_(), m = memoFind_(x, id);
+    x.sh.getRange(m.row, x.cols['삭제표시']).setValue('');
     return { ok: true };
   });
 }
@@ -3412,6 +3442,8 @@ function checkKey_(k) {
 function webMemos(k) { checkKey_(k); appContext_(); return getMemos(); }
 function webSaveMemo(k, id, title, content) { checkKey_(k); appContext_(); return saveMemo(id, title, content); }
 function webDeleteMemo(k, id) { checkKey_(k); appContext_(); return deleteMemo(id); }
+function webRestoreMemo(k, id) { checkKey_(k); appContext_(); return restoreMemo(id); }
+function webPinMemo(k, id, pinned) { checkKey_(k); appContext_(); return pinMemo(id, pinned); }
 function webData(k) { checkKey_(k); return getAppData(); }
 function webInbox(k) { checkKey_(k); appContext_(); return getInbox(); }
 function webAdd(k, text, opts) { checkKey_(k); appContext_(); var r = addTasks(text, opts); return withView_(r); }
@@ -3470,7 +3502,7 @@ function withView_(r) { r = r || {}; r.view = getAppData(true); return r; }
  */
 function doPost(e) {
   var api = {
-    getMemos: webMemos, saveMemo: webSaveMemo, deleteMemo: webDeleteMemo,
+    getMemos: webMemos, saveMemo: webSaveMemo, deleteMemo: webDeleteMemo, restoreMemo: webRestoreMemo, pinMemo: webPinMemo,
     getAppData: webData, getInbox: webInbox, addTasks: webAdd, clarifyTask: webClarify,
     completeTask: webComplete, repairDuplicateIds: webRepairDuplicateIds, postponeFollowUp: webPostpone, skipTask: webSkip,
     getAll: webAll, getWeekly: webWeekly, sendWeekly: webSendWeekly,
@@ -4060,7 +4092,7 @@ function installFromEditor() {
   }
 
   // ── 앱 화면이 부르는 함수 (App.html 의 call(fn) 이름과 같다) ────
-  var WEB = { getMemos: 'webMemos', saveMemo: 'webSaveMemo', deleteMemo: 'webDeleteMemo', getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
+  var WEB = { getMemos: 'webMemos', saveMemo: 'webSaveMemo', deleteMemo: 'webDeleteMemo', restoreMemo: 'webRestoreMemo', pinMemo: 'webPinMemo', getAppData: 'webData', getInbox: 'webInbox', addTasks: 'webAdd', clarifyTask: 'webClarify', completeTask: 'webComplete', postponeFollowUp: 'webPostpone', skipTask: 'webSkip',
     getCalendar: 'webCalendar', addRoutine: 'webAddRoutine', reviewDone: 'webReviewDone', updateTask: 'webUpdate', planDay: 'webPlanDay', undoTask: 'webUndo', getAll: 'webAll',
     getWeekly: 'webWeekly', addAction: 'webAddAction', setProject: 'webSetProject', mergeProject: 'webMergeProject', focusMany: 'webFocusMany', setCalendars: 'webSetCalendars', reopenTask: 'webReopen', setWriteCalendar: 'webSetWriteCalendar',
     getTaskDetail: 'webTaskDetail', saveDetail: 'webSaveDetail', setNext: 'webSetNext', setProjectInfo: 'webSetProjectInfo', inboxSeen: 'webInboxSeen', revertAi: 'webRevertAi', applyAi: 'webApplyAi', rejectAi: 'webRejectAi',

@@ -305,7 +305,7 @@
     try { if (tok && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(tok.t, function () {}); } catch (e) {}
     started = false; // 창을 닫을 때 저장본을 다시 쓰지 않게
     tok = null; ['kitTok', 'kitSheetId'].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
-    try { Object.keys(localStorage).filter(function (k) { return /^kitView|^kit(Book|Cal|Tabs):/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    try { Object.keys(localStorage).filter(function (k) { return /^kitView|^kit(Book|Cal|Tabs|Memo):/.test(k); }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
     location.reload();
   }
 
