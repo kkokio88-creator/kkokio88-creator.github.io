@@ -83,10 +83,11 @@
     border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, #8B8CFF, #FF8FCF, #7FDDF5) border-box;
     box-shadow: 0 10px 30px rgba(91, 92, 246, .16); }
   /* 메모: 오늘 탭 입력창의 [할 일 | 메모] 칩, 메모 화면(왼쪽 목록 · 오른쪽 상세) */
-  .capmode { display: flex; align-items: center; gap: 8px; margin: 12px 2px 0; }
-  .capmode .cm { min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--fill); color: var(--t3); font-size: 15px; font-weight: 700; }
-  .capmode .cm[aria-pressed="true"] { background: var(--g); color: #fff; }
-  .capmode .cmh { margin-left: auto; font-size: 13px; color: var(--t4); }
+  .cap { flex-wrap: wrap; }
+  .capmode { flex: 1 0 100%; display: flex; align-items: center; gap: 2px; margin: 0 0 2px -10px; padding: 0; }
+  .cap .capmode .cm { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 44px; min-height: 44px; padding: 0 16px; border-radius: 14px; background: transparent; color: var(--t3); font-size: 15px; font-weight: 700; transition: background .15s, color .15s; }
+  .cap .capmode .cm[aria-pressed="true"] { background: var(--gt); color: var(--g); }
+  .capmode .cmh { margin-left: auto; padding-right: 10px; font-size: 13px; color: var(--t4); }
   .cap textarea { display: none; flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; font-size: 17px; font-weight: 500; line-height: 1.55; padding: 13px 0; resize: none; min-height: 110px; max-height: 40vh; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cap textarea::placeholder { color: var(--t4); }
   .cap.memo { align-items: flex-start; } .cap.memo input { display: none; } .cap.memo textarea { display: block; } .cap.memo #capBtn { display: none; }
@@ -101,6 +102,7 @@
   .mrow .rp { display: block; font-size: 14px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
   .mrow .ri { display: block; font-size: 12.5px; color: var(--t4); margin-top: 2px; }
   .mrow .pn { color: #F5A524; margin-right: 4px; vertical-align: -2px; }
+  .mrail .pn { color: #F5A524; margin-right: 3px; vertical-align: -1px; } .mrail .tx { min-width: 0; } .mrail .t, .mrail .m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mdet .mtitle { margin: 0; font-size: 22px; font-weight: 800; }
   .mdet .mbody { display: block; margin: 10px 0 0; min-height: 240px; line-height: 1.6; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; color: inherit; }
   .mdet .mst { margin: 8px 2px 0; font-size: 13.5px; color: var(--t3); min-height: 20px; }
@@ -876,13 +878,13 @@
             <div class="ring" id="ring" role="button" tabindex="0" aria-label="오늘 진행률" title="오늘 진행률"><svg width="76" height="76" viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="32"/><circle class="fg" id="ringFg" cx="38" cy="38" r="32" stroke-dasharray="201" stroke-dashoffset="201"/></svg><span class="pc" id="ringPc">0%</span></div>
           </div>
           <div class="capwrap"><form class="cap" id="capForm" autocomplete="off">
+            <div class="capmode" id="capMode" role="group" aria-label="적을 종류"><button type="button" class="cm" data-capmode="task" aria-pressed="true"><svg class="i" data-i="check" width="16" height="16"></svg>할 일</button><button type="button" class="cm" data-capmode="memo" aria-pressed="false"><svg class="i" data-i="file" width="16" height="16"></svg>메모</button><span class="cmh" id="capHint"></span></div>
             <span class="spark"><svg class="i" data-i="sparkle" width="20" height="20"></svg></span>
             <input id="capInput" placeholder="떠오르는 일을 적어 보세요" enterkeyhint="done">
-            <textarea id="capMemo" rows="3" maxlength="10200" placeholder="첫 줄은 제목, 줄바꿈 아래는 내용이에요" aria-label="메모 쓰기"></textarea>
+            <textarea id="capMemo" rows="3" maxlength="10200" placeholder="메모를 적어 보세요 · 첫 줄은 제목, 아래는 내용이에요" aria-label="메모 쓰기"></textarea>
             <button type="submit" aria-label="담기" id="capBtn"><span class="mp"><svg class="i" data-i="plus" width="22" height="22"></svg></span><span class="mc2"><svg class="i" data-i="check" width="22" height="22"></svg></span></button>
-            <button type="submit" class="cta capsave" id="capSave">저장</button>
+            <button type="submit" class="cta capsave" id="capSave">메모 저장</button>
           </form></div>
-          <div class="capmode" id="capMode" role="group" aria-label="적을 종류"><button type="button" class="cm" data-capmode="task" aria-pressed="true">할 일</button><button type="button" class="cm" data-capmode="memo" aria-pressed="false">메모</button><span class="cmh" id="capHint"></span></div>
           <div id="todayA"></div>
         </div>
         <div class="colB" id="todayB"></div>
@@ -1326,6 +1328,7 @@
     if (isPC()) b += '<div class="h2">오늘 시간표<span class="sp"></span><button class="capb" data-cap title="오늘 시간표를 이미지로 복사">' + svg('camera', 15) + '캡처</button><span class="trashb" id="trashDrop" role="img" aria-label="휴지통: 할 일을 끌어다 놓으면 삭제" title="할 일을 끌어다 놓으면 삭제">' + svg('trash', 17) + '</span></div>' + dayPlanHtml(d, list, true);
     if (isPC()) $('todayC').innerHTML = projRailHtml(d); else { $('todayC').innerHTML = ''; b += projectsHtml(d); }
     $('todayB').innerHTML = b;
+    memoRailLoad();
     var gw1 = $('gridWrap');
     if (gw1 && keepTop !== null) { gw1.scrollTop = keepTop; gw1.dataset.scrolled = '1'; } else scrollGridToNow();
     if (animNext) { stagger($('todayA')); stagger($('todayB')); animNext = false; }
@@ -1666,7 +1669,32 @@
         return drow('pj:' + p.name, 'folder', 'purple', esc(p.name), (p.open ? '할 일 ' + p.open + '개' : '비어 있어요') + (p.important ? '<span class="dot"></span><span class="red">중요 ' + p.important + '</span>' : ''), 0, function () { return xlist(p.items || [], '할 일을 끌어다 놓으세요', function (t) { return t.status === STATUS.DELEGATED ? (t.delegatee || '맡김') : t.due ? rel(t.due) : ''; }) + '<button class="xo" data-pjid="' + esc(p.name) + '">프로젝트 열기 ' + svg('chev', 13) + '</button>'; });
       }).join('') + (list.length ? '' : '<div class="xe" style="padding:16px 14px">프로젝트를 추가해 두세요</div>') + '</div>';
     else h += '<div class="card dcard"><div class="row drow pjclosed" tabindex="0" role="button" data-pjtoggle data-peek="1">' + tile('folder', 'purple', 18) + '<div class="tx"><div class="t">프로젝트 ' + list.length + '개</div><div class="m">누르거나 할 일을 끌고 오면 펼쳐져요</div></div>' + chev(false) + '</div></div>';
-    return h + '</div>';
+    return h + '<div id="memoRail">' + memoRailInner() + '</div></div>';
+  }
+  // PC 오른쪽 '메모' 섹션(프로젝트 바로 아래): 고정 메모 위, 최근 수정 순. 누르면 메모 화면의 그 메모로 간다
+  var MEMO_RAIL_MAX = 5, memoRailBusy = false;
+  function memoRailOpen0() { try { return localStorage.getItem('kitMemoRail') !== '0'; } catch (e) { return true; } }
+  function memoSorted() { return memos.map(function (m, i) { return { m: m, i: i }; }).sort(function (a, b) { return (b.m.pinned ? 1 : 0) - (a.m.pinned ? 1 : 0) || (a.m.updated < b.m.updated ? 1 : a.m.updated > b.m.updated ? -1 : a.i - b.i); }).map(function (x) { return x.m; }); }
+  function memoRailInner() {
+    var on = memoRailOpen0(), list = memoSorted();
+    var h = '<div class="sec"><button class="pjtg" style="flex:1;width:auto" data-memotoggle aria-expanded="' + (on ? 'true' : 'false') + '"><span>메모</span>' + (list.length ? '<em>' + list.length + '</em>' : '') + '<span class="sp"></span><span class="xc' + (on ? ' on' : '') + '">' + svg('chev', 15) + '</span></button><button class="lnk" data-newmemo>' + svg('plus', 14) + '메모</button></div>';
+    if (!on) return h;
+    if (!list.length) return h + '<div class="card dcard"><div class="xe" style="padding:16px 14px">' + (memoStale ? '불러오는 중...' : '아직 메모가 없어요 · 위 입력창에서 \'메모\'를 골라 적어 보세요') + '</div></div>';
+    return h + '<div class="card dcard">' + list.slice(0, MEMO_RAIL_MAX).map(function (m) {
+      var first = String(m.content || '').split(/\r?\n/).filter(function (x) { return x.trim(); })[0] || '';
+      return '<div class="row drow mrail" tabindex="0" role="button" data-mrail="' + esc(m.id) + '">' + tile('file', 'green', 18) + '<div class="tx"><div class="t">' + (m.pinned ? '<span class="pn" aria-label="고정">' + svg('star', 12) + '</span>' : '') + esc(m.title) + '</div><div class="m">' + esc(first || '내용 없음') + '<span class="dot"></span>' + esc(memoWhen(m.updated)) + '</div></div><span class="xc">' + svg('chev', 15) + '</span></div>';
+    }).join('') + (list.length > MEMO_RAIL_MAX ? '<button class="xo" data-mrailall>전체 ' + list.length + '개 보기 ' + svg('chev', 13) + '</button>' : '') + '</div>';
+  }
+  function memoRailDraw() { var el = $('memoRail'); if (el) el.innerHTML = memoRailInner(); }
+  function memoRailLoad() {
+    if (!isPC() || !memoStale || memoRailBusy || !$('memoRail')) return;
+    memoRailBusy = true;
+    call('getMemos').then(function (list) { memoRailBusy = false; if (!memoStale || memoDirtyNow()) return; memos = list; memoStale = false; memoRailDraw(); })
+      .catch(function () { memoRailBusy = false; });
+  }
+  function memoGo(id, isNew) {
+    navFrom = 'side'; openMemos(id, isNew);
+    document.querySelectorAll('[data-go]').forEach(function (x) { x.classList.remove('on'); }); document.querySelectorAll('[data-nav]').forEach(function (x) { x.classList.toggle('on', x.getAttribute('data-nav') === 'memos'); });
   }
   function unplaceIfPlaced(id) {
     var placed = ((data.events && data.events.items) || []).some(function (e) { return e.kit === id; });
@@ -2175,6 +2203,10 @@
     if ((b = e.target.closest('[data-allpj]'))) { go('more'); return openProjects(false, ''); }
     if ((b = e.target.closest('[data-pjtoggle]'))) { pjSet(!pjOpen0()); animNext = false; return renderToday(); }
     if ((b = e.target.closest('[data-newpj]'))) return newProject();
+    if ((b = e.target.closest('[data-memotoggle]'))) { try { localStorage.setItem('kitMemoRail', memoRailOpen0() ? '0' : '1'); } catch (x) {} return memoRailDraw(); }
+    if ((b = e.target.closest('[data-newmemo]'))) return memoGo('', true);
+    if ((b = e.target.closest('[data-mrail]'))) return memoGo(b.getAttribute('data-mrail'), false);
+    if ((b = e.target.closest('[data-mrailall]'))) return memoGo('', false);
     if ((b = e.target.closest('[data-rmwho]'))) return rmWho(e, b);
     if ((b = e.target.closest('[data-addwho]'))) return openAddWho();
     if ((b = e.target.closest('[data-xid]'))) { var xt = b.getAttribute('data-xid'); return xt && openTask(xt); }
@@ -2293,6 +2325,7 @@
     capMode = m; $('capForm').classList.toggle('memo', m === 'memo');
     document.querySelectorAll('[data-capmode]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-capmode') === m ? 'true' : 'false'); });
     $('capHint').textContent = m === 'memo' ? '⌘/Ctrl + Enter로 저장' : '';
+    $('capSave').textContent = m === 'memo' ? '메모 저장' : '저장';
     if (m === 'memo') autosize(ta, Math.round(window.innerHeight * .4)); else ta.style.height = '';
   }
   function saveCapMemo() {
@@ -2307,7 +2340,7 @@
     var sent = ta.value;
     call('saveMemo', '', r.title, r.content).then(function () {
       if (ta.value === sent) { ta.value = ''; autosize(ta, Math.round(window.innerHeight * .4)); try { localStorage.removeItem(MEMO_DRAFT); } catch (e) {} }
-      memoStale = true; toast('메모를 남겼어요');
+      memoStale = true; toast('메모를 남겼어요'); memoRailLoad();
     }).catch(function (e) { toast((e && e.message) || '저장하지 못했어요 · 적은 내용은 그대로 두었어요'); })
       .then(function () { capSaving = false; $('capSave').disabled = false; });
   }
@@ -3431,9 +3464,9 @@
   function memoFind(id) { for (var i = 0; i < memos.length; i++) if (memos[i].id === id) return memos[i]; return null; }
   function memoSt(msg) { var el = $('mSt'); if (el) el.textContent = msg; }
   function memoOnline() { if (navigator.onLine === false) { toast('인터넷 연결 후 해 주세요'); return false; } return true; }
-  function openMemos() {
+  function openMemos(selId, isNew) {
     memoFlush(); showMore(); $('main').classList.remove('narrow'); $('main').classList.add('mid');
-    memoSel = ''; memoNew = false; memoQ = '';
+    memoSel = selId || ''; memoNew = !!isNew; memoQ = '';
     $('moreBody').innerHTML = backBtn() + '<div class="mhd"><div class="h1">메모</div><p class="sub2">메모는 온라인에서 저장돼요. 오늘 탭에서 \'메모\'를 골라 바로 적을 수도 있어요.</p></div>' +
       '<div class="mm" id="mm"><div class="mlist"><div class="mtools"><input class="field" id="memoQ" type="search" aria-label="메모 검색" placeholder="메모 검색" autocomplete="off"><button type="button" class="pillbtn" data-mnew>새 메모</button></div><div class="mrows" id="memoList">불러오는 중...</div></div><div class="mdet" id="memoDet"></div></div>';
     if (memos.length) { memoDraw(); memoDet(); }
@@ -3446,6 +3479,7 @@
     }).catch(function (e) { if ($('memoList')) $('memoList').textContent = (e && e.message) || '메모를 불러오지 못했어요'; });
   }
   function memoDraw() {
+    memoRailDraw();
     var el = $('memoList'); if (!el) return;
     var list = memoShown();
     el.innerHTML = list.length ? list.map(function (m) {
