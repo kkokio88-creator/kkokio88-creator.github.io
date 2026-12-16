@@ -1370,6 +1370,7 @@ function clarifyTask(id, d) {
     var before = rowToTask_(ctx.sheet.getRange(row, 1, 1, ctx.sheet.getLastColumn()).getValues()[0], ctx.map, ctx.tz, row);
     // 이미 '완료'인 줄을 또 완료하면(연타·두 기기) 아무것도 쓰지 않는다: 완료일을 덮지 않고 다음 회차도 또 만들지 않는다
     if (d.onlyIfOpen && before.status === STATUS.DONE) return { ok: true, noop: true, next: '', nextId: '', askNext: null };
+    if (d.onlyIfDone && before.status !== STATUS.DONE) throw new Error('완료 상태가 바뀌었어요. 새로고침해 주세요.');
     var set = function (key, val) {
       if (ctx.map[key] && val !== undefined) ctx.sheet.getRange(row, ctx.map[key]).setValue(TEXT_KEYS_[key] ? textCell_(val, key) : val);
     };
@@ -1460,6 +1461,7 @@ function restoreTriage_(list) {
 /** 되돌리기 정보. 분류 버튼으로 정한 것(d.triage)은 되돌리면 다시 '분류 대기'가 되게 untriage를 싣는다 */
 function undoOf_(id, before, nextId, d) {
   var u = { id: id, status: before.status, focus: before.focus, nextId: nextId };
+  if (before.status === STATUS.DONE) { u.completed = before.completed || ''; u.expectedStatus = d.status; }
   if (before.nextMark) u.nextMark = '★';
   if (!before.triaged) u.untriage = true; // 분류 버튼이든 완료든 이 호출이 분류일을 채웠으면, 되돌릴 때 다시 비운다
   return u;
@@ -1492,6 +1494,7 @@ function updateTask(id, patch) {
     var ctx = taskContext_();
     var row = findRowById_(ctx, id);
     if (!row) throw new Error('항목을 찾지 못했습니다. 시트에서 지워졌을 수 있습니다.');
+    if (patch.onlyIfDone && rowToTask_(ctx.sheet.getRange(row, 1, 1, ctx.sheet.getLastColumn()).getValues()[0], ctx.map, ctx.tz, row).status !== STATUS.DONE) throw new Error('완료 상태가 바뀌었어요. 새로고침해 주세요.');
     var today = todayYmd_(ctx.tz);
     var set = function (key, val) { if (ctx.map[key]) ctx.sheet.getRange(row, ctx.map[key]).setValue(TEXT_KEYS_[key] ? textCell_(val, key) : val); };
     if (patch.title !== undefined && String(patch.title).trim()) set('title', String(patch.title).trim());
@@ -1573,7 +1576,7 @@ function planDay(ids) {
 }
 
 /**
- * 되돌리기: 완료·건너뛰기·버림 직후 이전 상태로. 그때 만든 루틴 다음 회차가 손대지 않은 채면 지운다.
+ * 되돌리기: 완료·건너뛰기·버림 직후 이전 상태로. 다음 반복 회차는 보존한다.
  */
 function undoTask(u) {
   u = u || {};
@@ -1584,35 +1587,28 @@ function undoTask(u) {
     var ctx = taskContext_();
     var row = findRowById_(ctx, u.id);
     if (!row) throw new Error('항목을 찾지 못했습니다.');
+    if (u.expectedStatus && rowToTask_(ctx.sheet.getRange(row, 1, 1, ctx.sheet.getLastColumn()).getValues()[0], ctx.map, ctx.tz, row).status !== u.expectedStatus) throw new Error('상태가 바뀌어 되돌리지 않았어요. 새로고침해 주세요.');
     var set = function (key, val) { if (ctx.map[key]) ctx.sheet.getRange(row, ctx.map[key]).setValue(val); };
     set('status', u.status); set('completed', u.completed !== undefined ? ymd_(u.completed) : '');
     if (u.focus !== undefined) set('focus', ymd_(u.focus));
     if (u.nextMark !== undefined) set('nextMark', u.nextMark);
     if (u.untriage) set('triaged', '');
-    if (u.nextId) {
-      var nrow = findRowById_(ctx, u.nextId);
-      if (nrow) {
-        var n = rowToTask_(ctx.sheet.getRange(nrow, 1, 1, ctx.sheet.getLastColumn()).getValues()[0], ctx.map, ctx.tz, nrow);
-        if (!isClosedStatus_(n.status)) ctx.sheet.deleteRow(nrow);
-      }
-    }
     return { ok: true };
   });
 }
 
-/** 완료한 일을 다시 할 일로 (시간표에서 완료 → 계획으로 끌었을 때). 반복 일은 완료하며 생긴 다음 회차를 지운다. */
+/** 완료한 일을 다시 할 일로. 반복의 다음 회차는 보존한다. */
 function reopenTask(id) {
-  var ctx = taskContext_(), today = todayYmd_(ctx.tz);
-  var all = readAllTasks_(ctx), t = all.filter(function (x) { return x.id === id; })[0];
-  if (!t) throw new Error('항목을 찾지 못했습니다.');
-  var nextId = '';
-  if (t.repeat) {
-    var sib = all.filter(function (x) { return x.id !== t.id && x.title === t.title && x.repeat === t.repeat && !isClosedStatus_(x.status) && x.created === today; })[0];
-    nextId = sib ? sib.id : '';
-  }
-  undoTask({ id: id, status: STATUS.NEXT, focus: today, nextId: nextId });
-  // 되돌리기로 완료 상태를 복구할 때 완료일도 원래대로 (없으면 오늘)
-  return { ok: true, undo: { id: id, status: STATUS.DONE, focus: t.focus || '', completed: t.completed || today } };
+  return withLock_(function () {
+    var ctx = taskContext_(), today = todayYmd_(ctx.tz), row = findRowById_(ctx, id);
+    if (!row) throw new Error('항목을 찾지 못했습니다.');
+    var t = rowToTask_(ctx.sheet.getRange(row, 1, 1, ctx.sheet.getLastColumn()).getValues()[0], ctx.map, ctx.tz, row);
+    if (t.status !== STATUS.DONE) throw new Error('이미 완료 상태가 아니에요. 새로고침해 주세요.');
+    if (ctx.map.status) ctx.sheet.getRange(row, ctx.map.status).setValue(STATUS.NEXT);
+    if (ctx.map.focus) ctx.sheet.getRange(row, ctx.map.focus).setValue(today);
+    if (ctx.map.completed) ctx.sheet.getRange(row, ctx.map.completed).setValue('');
+    return { ok: true, repeatKept: !!t.repeat, undo: { id: id, status: STATUS.DONE, focus: t.focus || '', completed: t.completed || '', expectedStatus: STATUS.NEXT } };
+  });
 }
 
 /** 루틴 이번 회차 건너뛰기: 이번 회차는 '버림'으로 남기고 다음 회차를 만든다 */
@@ -3929,7 +3925,7 @@ function buildTodayView_(tasks, today, ext) {
     counts: { doneToday: s.done.filter(function (t) { return t.completed === today; }).length, pending: pendingList.length, inbox: s.inbox.length, focus: focus.length, now: now.length, routines: routines.length, overdue: s.overdue.length, followUp: s.followUp.length, doneWeek: s.done.length },
     routines: routines.map(pick),
     carry: carry.map(pick),
-    doneToday: tasks.filter(function (t) { return t.status === STATUS.DONE && t.completed === today; }).map(function (t) { return { id: t.id, title: t.title, project: t.project || '', repeat: t.repeat || '', priority: t.priority || '', urgent: !!t.urgent, spent: t.spent || 0 }; }),
+    doneToday: tasks.filter(function (t) { return t.status === STATUS.DONE && t.completed === today; }).map(pick),
     routineDone: s.routineDone,
     now: now.map(pick),
     followUp: s.followUp.map(pick),
