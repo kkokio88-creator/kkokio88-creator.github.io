@@ -3123,14 +3123,14 @@
         var e = x.e, top = Math.round((x.s - WS) * WX), ht = Math.max(Math.round((x.en - x.s) * WX) - 2, 18), ttl = esc(String(e.title).replace(/^▶\s*/, ''));
         var pos = 'top:' + top + 'px;height:' + ht + 'px;left:calc(' + (100 / x.n * x.k) + '% + 2px);width:calc(' + (100 / x.n) + '% - 4px)';
         var dn = e.kit && doneIds[e.kit], cls = e.kit ? (dn ? 'wb dn' : 'wb pk') : 'wb ev' + (e.own && e.eventId ? ' mv' : '');
-        var drag = e.kit ? ' data-wdrag="k:' + esc(e.kit) + '"' : e.own && e.eventId ? ' data-wdrag="e:' + esc(e.eventId) + '" data-calid="' + esc(e.calId || 'primary') + '"' : '';
+        var drag = e.kit ? ' data-wdrag="k:' + esc(e.kit) + '" data-evid="' + esc(e.eventId || '') + '" data-calid="' + esc(e.calId || '') + '"' : e.own && e.eventId ? ' data-wdrag="e:' + esc(e.eventId) + '" data-calid="' + esc(e.calId || 'primary') + '"' : '';
         col += '<div class="' + cls + (ht < 30 ? ' short' : '') + '"' + drag + (e.kit ? '' : ' role="button" tabindex="0" data-wevent="' + evs.indexOf(e) + '"') + ' data-title="' + ttl + '" data-day="' + d + '" data-start="' + x.s + '" data-dur="' + (x.en - x.s) + '" style="' + pos + (e.color && !e.kit ? ';--event-accent:' + esc(e.color) : '') + '" title="' + ttl + ' ' + esc(e.start) + '–' + esc(e.end) + '">' + (dn ? svg('check', 11) + ' ' : '') + (e.kit ? '' : '<small class="wb-time">' + esc(e.start) + '-' + esc(e.end) + '</small>') + '<b>' + ttl + '</b></div>';
       });
       return col + '</div>';
     }).join('') + '<div class="wdrop" id="wkDrop" hidden></div></div></div></div>';
     return h;
   }
-  // 주간 끌기: 할 일 블록 → 다른 날·시간(예전 날 일정 지우고 새로), 내 캘린더 일정 → 구글 캘린더 시간 바꾸기, 날짜만 있는 할 일 → 그날로(시간에 놓으면 그 시간에)
+  // 주간 끌기: 일정은 기존 ID로 시간을 바꾸고, 날짜만 있는 할 일은 새로 배치한다
   (function () {
     var wd = null;
     function cellAt(x, y) {
@@ -3145,7 +3145,7 @@
     document.addEventListener('pointerdown', function (e) {
       var el = e.target.closest && e.target.closest('#cBody [data-wdrag]'); if (!el || e.button > 0) return;
       var st0 = +el.getAttribute('data-start') || 0, r = el.getBoundingClientRect();
-      wd = { el: el, kind: el.getAttribute('data-wdrag').slice(0, 1), id: el.getAttribute('data-wdrag').slice(2), calid: el.getAttribute('data-calid'), title: el.getAttribute('data-title'), day0: el.getAttribute('data-day'), start0: st0, dur: +el.getAttribute('data-dur') || 30,
+      wd = { el: el, kind: el.getAttribute('data-wdrag').slice(0, 1), id: el.getAttribute('data-wdrag').slice(2), calid: el.getAttribute('data-calid'), evid: el.getAttribute('data-evid'), title: el.getAttribute('data-title'), day0: el.getAttribute('data-day'), start0: st0, dur: +el.getAttribute('data-dur') || 30,
         grab: el.hasAttribute('data-start') ? (e.clientY - r.top) / WX : 15, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse' };
       if (wd.touch) wd.timer = setTimeout(function () { if (wd && !wd.on) begin(); }, 220);
     });
@@ -3175,7 +3175,8 @@
         if (day === d.day0 && (min === null || min === d.start0)) return;
         var st = min === null ? d.start0 : min;
         toast('옮기는 중…');
-        return call('unplaceTask', d.id, d.day0, true).then(function () { return call('placeTask', d.id, d.title, day, hm2(st), hm2(Math.min(st + d.dur, 23 * 60 + 59))); })
+        if (!d.calid || !d.evid) { toast('일정 정보를 다시 불러와 주세요.'); return loadCal(); }
+        return call('moveEvent', d.calid, d.evid, day, hm2(st), hm2(Math.min(st + d.dur, 23 * 60 + 59)))
           .then(function (r) { setView(r.view); toast(md(day) + ' ' + hm2(st) + '로 옮겼어요 · 구글 캘린더에도 반영했어요'); calCache = {}; loadCal(); }).catch(function (err) { toast(err.message); loadCal(); });
       }
       if (d.kind === 't') {
