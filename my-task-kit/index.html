@@ -1490,10 +1490,11 @@
       var top = Math.round((s - PS) * PX), ht = Math.max(Math.round((en - s) * PX) - 2, 22);
       var sh = ht < 40 ? ' short' : '';
       var ttl = esc(String(e.title).replace(/^▶\s*/, ''));
+      var kitEventAttrs = e.eventId && e.calId ? ' data-kit-event="' + esc(e.eventId) + '" data-kit-cal="' + esc(e.calId) + '"' : '';
       var kt = e.kit ? findTask(e.kit) || (d.doneToday || []).filter(function (x) { return x.id === e.kit; })[0] : null, mk2 = kt ? marks(kt) : '';
       if (e.kit && kt && quad(kt) < 4) sh += ' q' + quad(kt);
-      if (e.kit && doneIds[e.kit]) h += '<div class="blk dn' + sh + '" data-drag="' + esc(e.kit) + '" data-placed="1" data-done="1" data-start="' + s + '" data-title="' + ttl + '" title="' + ttl + '" data-dur="' + (en - s) + '" style="top:' + top + 'px;height:' + ht + 'px' + lay(e) + '" title="' + ttl + ' · 왼쪽 칸으로 끌면 다시 계획"><b>' + svg('check', 13) + mk2 + '<span>' + ttl + '</span></b><span class="rsz" aria-hidden="true"></span></div>';
-      else if (e.kit) h += '<div class="blk pk' + sh + (planSel[e.kit] ? ' sel' : '') + '" data-drag="' + esc(e.kit) + '" data-placed="1" data-start="' + s + '" data-title="' + ttl + '" title="' + ttl + '" data-dur="' + (en - s) + '" style="top:' + top + 'px;height:' + ht + 'px' + lay(e) + '" title="' + ttl + ' · 끌어서 시간 옮기기, 아래 가장자리로 길이 조절, 오른쪽 칸으로 끌면 완료"><b>' + mk2 + ttl + '</b><span class="rsz" aria-hidden="true"></span></div>';
+      if (e.kit && doneIds[e.kit]) h += '<div class="blk dn' + sh + '" data-drag="' + esc(e.kit) + '"' + kitEventAttrs + ' data-placed="1" data-done="1" data-start="' + s + '" data-title="' + ttl + '" title="' + ttl + '" data-dur="' + (en - s) + '" style="top:' + top + 'px;height:' + ht + 'px' + lay(e) + '" title="' + ttl + ' · 왼쪽 칸으로 끌면 다시 계획"><b>' + svg('check', 13) + mk2 + '<span>' + ttl + '</span></b><span class="rsz" aria-hidden="true"></span></div>';
+      else if (e.kit) h += '<div class="blk pk' + sh + (planSel[e.kit] ? ' sel' : '') + '" data-drag="' + esc(e.kit) + '"' + kitEventAttrs + ' data-placed="1" data-start="' + s + '" data-title="' + ttl + '" title="' + ttl + '" data-dur="' + (en - s) + '" style="top:' + top + 'px;height:' + ht + 'px' + lay(e) + '" title="' + ttl + ' · 끌어서 시간 옮기기, 아래 가장자리로 길이 조절, 오른쪽 칸으로 끌면 완료"><b>' + mk2 + ttl + '</b><span class="rsz" aria-hidden="true"></span></div>';
       else if (e.eventId && !e.kit) {
         var edn = isEvDone(e, d.today), mv = !!e.own, evAt = e.color ? ';box-shadow:inset 3px 0 0 ' + esc(e.color) : '';
         h += '<div class="blk ev' + (edn ? ' dn' : '') + (mv ? ' mv' : '') + sh + '" role="button" tabindex="0" data-devent="' + ev.items.indexOf(e) + '" data-drag="ev:' + esc(e.eventId) + '" data-evid="' + esc(e.eventId) + '" data-calid="' + esc(e.calId || 'primary') + '"' + (mv ? '' : ' data-nomove="1"') + (edn ? ' data-evdone="1"' : '') + ' data-placed="1" data-start="' + s + '" data-title="' + esc(e.title) + '" data-dur="' + (en - s) + '" style="top:' + top + 'px;height:' + ht + 'px' + lay(e) + evAt + '" title="' + esc(e.title) + (edn ? ' · 왼쪽 칸으로 끌면 다시 계획' : ' · 오른쪽 칸으로 끌면 완료' + (mv ? ', 끌어서 옮기면 구글 캘린더에도 반영돼요' : '')) + '"><b>' + (edn ? svg('check', 13) + '<span>' + esc(e.title) + '</span>' : esc(e.title)) + '</b>' + (mv && !edn ? '<span class="rsz" aria-hidden="true"></span>' : '') + '</div>';
@@ -1516,15 +1517,15 @@
       out.push(ev); return out;
     }, []);
   }
-  function placeTask(id, title, startMin, dur, quiet) {
+  function placeTask(id, title, startMin, dur, quiet, calId, eventId) {
     var st = hm2(startMin), en = hm2(Math.min(startMin + dur, 23 * 60 + 59));
     if (data && data.events) {
       var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
-      data.events.items = retainElapsedBlocks(data.events.items, id, nm).concat([{ title: title, start: st, end: en, kit: id, date: data.today }]);
+      data.events.items = eventId ? (data.events.items || []).map(function (e) { if (e.eventId !== eventId || e.calId !== calId) return e; var copy = {}; Object.keys(e).forEach(function (k) { copy[k] = e[k]; }); copy.start = st; copy.end = en; return copy; }) : retainElapsedBlocks(data.events.items, id, nm).concat([{ title: title, start: st, end: en, kit: id, date: data.today }]);
       animNext = false; renderToday();
     }
     var wasDone = (data.doneToday || []).some(function (x) { return x.id === id; });
-    return call('placeTask', id, title, data.today, st, en).then(function (r) { setView(r.view); if (wasDone) call('updateTask', id, { spent: Math.min(startMin + dur, 23 * 60 + 59) - startMin }).catch(function () {}); if (!quiet) toast(st + '–' + en + ' · 구글 캘린더에도 반영했어요'); })
+    return (eventId && calId ? call('moveEvent', calId, eventId, data.today, st, en) : call('placeTask', id, title, data.today, st, en)).then(function (r) { setView(r.view); if (wasDone) call('updateTask', id, { spent: Math.min(startMin + dur, 23 * 60 + 59) - startMin }).catch(function () {}); if (!quiet) toast(st + '–' + en + ' · 구글 캘린더에도 반영했어요'); })
       .catch(function (e) { toast(/권한|authoriz|permission/i.test(e.message) ? calPermMsg() : e.message); load(); });
   }
   function unplaceTask(id, preserveElapsed) {
@@ -2024,8 +2025,8 @@
   // 여러 개를 같은 만큼 옮긴다 (길이는 그대로, 07~22시 안으로)
   function moveMany(ids, delta) {
     var by = {}; placedItems().forEach(function (e) { by[e.kit] = e; });
-    var jobs = ids.map(function (id) { var e = by[id]; if (!e) return null; var s0 = toMin(e.start), dur = Math.max(toMin(e.end) - s0, 15); return [id, String(e.title).replace(/^▶\s*/, ''), Math.max(PS, Math.min(s0 + delta, PE - dur)), dur]; }).filter(Boolean);
-    return jobs.reduce(function (p, j) { return p.then(function () { return placeTask(j[0], j[1], j[2], j[3], true); }); }, Promise.resolve())
+    var jobs = ids.map(function (id) { var e = by[id]; if (!e) return null; var s0 = toMin(e.start), dur = Math.max(toMin(e.end) - s0, 15); return [id, String(e.title).replace(/^▶\s*/, ''), Math.max(PS, Math.min(s0 + delta, PE - dur)), dur, e.calId, e.eventId]; }).filter(Boolean);
+    return jobs.reduce(function (p, j) { return p.then(function () { return placeTask(j[0], j[1], j[2], j[3], true, j[4], j[5]); }); }, Promise.resolve())
       .then(function () { toast(jobs.length + '개를 ' + (delta > 0 ? minText(delta) + ' 뒤로' : minText(-delta) + ' 앞으로') + ' 옮겼어요'); });
   }
   (function () {
@@ -2048,7 +2049,7 @@
       if (!dg.evid) document.body.classList.add('dragging-task');
     }
     function end(e) {
-      if (rs) { var r0 = rs; rs = null; r0.el.classList.remove('resizing'); swipedAt = Date.now(); if (e && e.type !== 'pointercancel' && r0.dur !== r0.dur0) { if (r0.evid) moveEventTo(r0.calid, r0.evid, data.today, r0.start, r0.dur); else placeTask(r0.id, r0.title, r0.start, r0.dur); } else renderToday(); return; }
+      if (rs) { var r0 = rs; rs = null; r0.el.classList.remove('resizing'); swipedAt = Date.now(); if (e && e.type !== 'pointercancel' && r0.dur !== r0.dur0) { if (r0.evid) moveEventTo(r0.calid, r0.evid, data.today, r0.start, r0.dur); else placeTask(r0.id, r0.title, r0.start, r0.dur, false, r0.kitCal, r0.kitEvent); } else renderToday(); return; }
       if (!dg) return; var d = dg; dg = null; clearTimeout(d.timer);
       if (!d.on) return;
       d.el.classList.remove('dragging'); if (d.ghost) d.ghost.remove();
@@ -2084,10 +2085,10 @@
       if (e && e.type !== 'pointercancel' && d.trash) { planSel = {}; return d.group.reduce(function (p, id) { return p.then(function () { return trashTask(id); }); }, Promise.resolve()); }
       if (e && e.type !== 'pointercancel' && d.unplace) { planSel = {}; return d.group.reduce(function (p, id) { return p.then(function () { return unplaceTask(id); }); }, Promise.resolve()); }
       if (!e || e.type === 'pointercancel' || d.slot === null || d.slot === undefined) return;
-      var moved = d.slot !== d.start0, place = function () { return moved || !d.placed ? placeTask(d.id, d.title, d.slot, d.dur, true) : Promise.resolve(); };
+      var moved = d.slot !== d.start0, place = function () { return moved || !d.placed ? placeTask(d.id, d.title, d.slot, d.dur, true, d.kitCal, d.kitEvent) : Promise.resolve(); };
       // 오른쪽(완료) 칸: 완료. 이미 완료한 일은 시간만 옮긴다. 시간표에 없던 일은 그 시간에 넣고 완료.
       if (d.lane === 'done') {
-        if (d.isDone) return moved ? placeTask(d.id, d.title, d.slot, d.dur) : null;
+        if (d.isDone) return moved ? placeTask(d.id, d.title, d.slot, d.dur, false, d.kitCal, d.kitEvent) : null;
         if (d.group.length > 1) { planSel = {}; return d.group.reduce(function (p, id) { return p.then(function () { return completeId(id); }); }, Promise.resolve()); }
         return place().then(function () { completeId(d.id); });
       }
@@ -2095,14 +2096,14 @@
       if (d.isDone) return place().then(function () { reopenId(d.id); });
       if (d.group.length > 1) { if (moved) moveMany(d.group, d.slot - d.start0); return; }
       if (d.placed && !moved) return;
-      placeTask(d.id, d.title, d.slot, d.dur);
+      placeTask(d.id, d.title, d.slot, d.dur, false, d.kitCal, d.kitEvent);
     }
     document.addEventListener('pointerdown', function (e) {
       if (e.button > 0 || !e.target.closest) return;
       var hz = e.target.closest('.rsz');
       if (hz) {
         var be = hz.closest('.blk'); e.preventDefault();
-        rs = { el: be, evid: be.getAttribute('data-evid'), calid: be.getAttribute('data-calid'), id: be.getAttribute('data-drag'), title: be.getAttribute('data-title'), start: +be.getAttribute('data-start'), dur0: +be.getAttribute('data-dur'), y: e.clientY };
+        rs = { el: be, kitEvent: be.getAttribute('data-kit-event'), kitCal: be.getAttribute('data-kit-cal'), evid: be.getAttribute('data-evid'), calid: be.getAttribute('data-calid'), id: be.getAttribute('data-drag'), title: be.getAttribute('data-title'), start: +be.getAttribute('data-start'), dur0: +be.getAttribute('data-dur'), y: e.clientY };
         rs.dur = rs.dur0; be.classList.add('resizing'); try { hz.setPointerCapture(e.pointerId); } catch (x) {}
         return;
       }
@@ -2113,7 +2114,7 @@
       var sel = selIds(), group = placed && planSel[id] && sel.length > 1 ? sel : [id];
       var g = $('dayGrid'), grab = placed && g ? (e.clientY - g.getBoundingClientRect().top) / PX - (st0 - PS) : 0;
       if (el.hasAttribute('data-evid')) group = [id];
-      dg = { el: el, evid: el.getAttribute('data-evid'), calid: el.getAttribute('data-calid'), isDone: el.hasAttribute('data-done') || el.hasAttribute('data-evdone'), fromSheet: !!el.closest('#sheet'), placed: placed, id: id, start0: st0, grab: grab, group: group, title: el.getAttribute('data-title'), dur: +el.getAttribute('data-dur') || 30, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse', slot: null };
+      dg = { el: el, kitEvent: el.getAttribute('data-kit-event'), kitCal: el.getAttribute('data-kit-cal'), evid: el.getAttribute('data-evid'), calid: el.getAttribute('data-calid'), isDone: el.hasAttribute('data-done') || el.hasAttribute('data-evdone'), fromSheet: !!el.closest('#sheet'), placed: placed, id: id, start0: st0, grab: grab, group: group, title: el.getAttribute('data-title'), dur: +el.getAttribute('data-dur') || 30, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse', slot: null };
       if (dg.touch) dg.timer = setTimeout(function () { if (dg && !dg.on) start(); }, 200);
     });
     document.addEventListener('pointermove', function (e) {
