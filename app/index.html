@@ -31,7 +31,7 @@
   #kitGate .kg-alt { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin: 8px 0 0; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line, #D9DCE3); background: transparent; color: var(--t1, #191F28); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; } #kitGate .kg-alt:disabled { opacity: .55; cursor: default; }
   #kitGate.kg-bar .kg-alth { width: 100%; margin: 0; }
   html[data-theme="dark"] #kitGate.kg-full { background: radial-gradient(120% 80% at 50% 0%, #22224A 0%, #101113 60%); }
-</style><script>window.KIT_V2 = {"clientId":"323671519888-3hi8lqr9sijogse3ar7ndsai2jmj7njh.apps.googleusercontent.com","apiKey":"AIzaSyAcXePo-tzvUG3iCA4ypDgpqTKLjS99tpE","helpApi":"https://script.google.com/macros/s/AKfycbzgZ-NdHYFosVl7CQdyKFaKwieqHk3us68iVFkbjfAWV3PZEuQZFDwWUfwRIL2fvmpUfw/exec","helpReady":true};</script><script src="engine.js?v=2378856f81"></script><script src="auth.js?v=2378856f81"></script><script>if ("serviceWorker" in navigator) addEventListener("load", function () {var had = !!navigator.serviceWorker.controller, done = false;navigator.serviceWorker.register("sw.js").then(function (reg) {  var chk = function () { try { reg.update(); } catch (e) {} };  setInterval(chk, 30 * 60e3); document.addEventListener("visibilitychange", function () { if (!document.hidden) chk(); });}).catch(function () {});navigator.serviceWorker.addEventListener("controllerchange", function () {  if (!had || done) return; done = true;  var busy = function () { var a = document.activeElement; return (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || (document.getElementById("sheet") && document.getElementById("sheet").classList.contains("on")) || document.body.classList.contains("dragging-task"); };  var go = function () { if (busy()) return setTimeout(go, 3000); location.reload(); };  if (document.hidden) go(); else { try { var t = document.getElementById("toast"); if (t) { t.innerHTML = "<span>새 버전으로 바꾸는 중이에요</span>"; t.classList.add("on"); } } catch (e) {} setTimeout(go, 1200); }});});</script>
+</style><script>window.KIT_V2 = {"clientId":"323671519888-3hi8lqr9sijogse3ar7ndsai2jmj7njh.apps.googleusercontent.com","apiKey":"AIzaSyAcXePo-tzvUG3iCA4ypDgpqTKLjS99tpE","helpApi":"https://script.google.com/macros/s/AKfycbzgZ-NdHYFosVl7CQdyKFaKwieqHk3us68iVFkbjfAWV3PZEuQZFDwWUfwRIL2fvmpUfw/exec","helpReady":true};</script><script src="engine.js?v=094a9bd535"></script><script src="auth.js?v=094a9bd535"></script><script>if ("serviceWorker" in navigator) addEventListener("load", function () {var had = !!navigator.serviceWorker.controller, done = false;navigator.serviceWorker.register("sw.js").then(function (reg) {  var chk = function () { try { reg.update(); } catch (e) {} };  setInterval(chk, 30 * 60e3); document.addEventListener("visibilitychange", function () { if (!document.hidden) chk(); });}).catch(function () {});navigator.serviceWorker.addEventListener("controllerchange", function () {  if (!had || done) return; done = true;  var busy = function () { var a = document.activeElement; return (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || (document.getElementById("sheet") && document.getElementById("sheet").classList.contains("on")) || document.body.classList.contains("dragging-task"); };  var go = function () { if (busy()) return setTimeout(go, 3000); location.reload(); };  if (document.hidden) go(); else { try { var t = document.getElementById("toast"); if (t) { t.innerHTML = "<span>새 버전으로 바꾸는 중이에요</span>"; t.classList.add("on"); } } catch (e) {} setTimeout(go, 1200); }});});</script>
 <meta charset="utf-8">
 <script>
   // 화면 모드: 자동(기기 설정을 따름) · 라이트 · 다크. 이 기기에 기억하고, 첫 그림 전에 정해 깜빡임이 없게 한다
@@ -1346,7 +1346,6 @@
     var gw1 = $('gridWrap');
     if (gw1 && keepTop !== null) { gw1.scrollTop = keepTop; gw1.dataset.scrolled = '1'; } else scrollGridToNow();
     if (animNext) { stagger($('todayA')); stagger($('todayB')); animNext = false; }
-    syncOpenImpSpent();
   }
   function setBadges() {
     var d = data, n = todayList(d).length, ibn = d.counts.inbox;
@@ -1401,26 +1400,61 @@
     if (!(nowMin > s) || !(e > s)) return 0;
     return Math.max(0, Math.min(nowMin, e) - s);
   }
-  function syncOpenImpSpent() {
-    if (!data || !data.today) return Promise.resolve();
-    var nm = new Date().getHours() * 60 + new Date().getMinutes();
-    var jobs = [];
-    ((data.events && data.events.items) || []).forEach(function (ev) {
-      if (!ev.kit || !ev.start || !ev.end) return;
-      if (ev.date && ev.date !== data.today) return;
-      var t = findTask(ev.kit);
-      if (!t || !isImp(t) || t.status === STATUS.DONE || t.status === STATUS.DROPPED) return;
-      if ((data.doneToday || []).some(function (x) { return x.id === t.id; })) return;
-      var mins = elapsedBlockMin(ev.start, ev.end, nm);
-      if (!(mins > (t.spent || 0))) return;
-      t.spent = mins;
-      jobs.push(call('updateTask', t.id, { spent: mins }).catch(function () {}));
+  // 일정 구간의 합집합을 날짜별로 계산한다. 겹치는 구간은 긴급한 일에 먼저 배정한다.
+  function calendarImportant(items, events, today, nowMin) {
+    var tasks = {}, byDay = {}, taskIds = {}, days = {}, titles = {};
+    (items || []).forEach(function (t) { if (t && t.id && isImp(t) && t.status !== STATUS.DROPPED) tasks[t.id] = t; });
+    (events || []).forEach(function (ev) {
+      var t = tasks[ev.kit];
+      if (!t || ev.allDay || !ev.date || ev.date > today || !/^\d\d:\d\d$/.test(ev.start || '') || !/^\d\d:\d\d$/.test(ev.end || '')) return;
+      var p = ev.start.split(':'), q = ev.end.split(':'), start = +p[0] * 60 + +p[1], end = +q[0] * 60 + +q[1], endDate = ev.endDate || ev.date;
+      if (+p[1] >= 60 || +q[1] >= 60 || start >= 1440 || end >= 1440 || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < ev.date || (endDate === ev.date && end <= start)) return;
+      for (var day = ev.date; day <= endDate && day <= today; day = addDays(day, 1)) {
+        var s0 = day === ev.date ? start : 0, e0 = day === endDate ? end : 1440;
+        if (day === today && t.status !== STATUS.DONE) e0 = Math.min(e0, nowMin);
+        if (e0 <= s0) continue;
+        taskIds[t.id] = true;
+        var names = titles[day] = titles[day] || []; if (t.title && names.indexOf(t.title) < 0) names.push(t.title);
+        (byDay[day] = byDay[day] || []).push({ start: s0, end: e0, q: quad(t) - 1 });
+      }
     });
-    return Promise.all(jobs);
+    Object.keys(byDay).forEach(function (day) {
+      var blocks = byDay[day], points = [];
+      blocks.forEach(function (b) { points.push(b.start, b.end); });
+      points.sort(function (a, b) { return a - b; });
+      var totals = [0, 0, 0, 0];
+      for (var i = 1; i < points.length; i++) {
+        var start = points[i - 1], end = points[i], q = 4;
+        blocks.forEach(function (b) { if (b.start < end && b.end > start) q = Math.min(q, b.q); });
+        if (q < 4) totals[q] += end - start;
+      }
+      days[day] = totals;
+    });
+    return { days: days, taskIds: taskIds, titles: titles };
+  }
+  function loadImportantCalendar(r) {
+    var start = addDays(r.today, -56);
+    (r.items || []).forEach(function (t) {
+      if (!isImp(t)) return;
+      [t.created, t.focus, t.completed].forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(d || '') && d < start) start = d; });
+    });
+    var requests = [];
+    while (start <= r.today) {
+      var last = addDays(start, 41), n = last > r.today ? Math.round((Date.parse(r.today + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000) + 1 : 42;
+      requests.push(call('getCalendar', start, n, true));
+      start = addDays(start, n);
+    }
+    return Promise.all(requests).then(function (ranges) {
+      var events = [];
+      ranges.forEach(function (range) { if (!range.events || !range.events.ok) throw new Error((range.events && range.events.reason) || '캘린더를 읽지 못했어요'); events = events.concat(range.events.items || []); });
+      var now = new Date(); r.calendarImportant = calendarImportant(r.items, events, r.today, now.getHours() * 60 + now.getMinutes());
+      return r;
+    });
   }
   // PC 왼쪽: 체크박스 대신 '시간표에 끌어다 놓는' 목록. 완료는 시간표 오른쪽 칸에서 한다.
   function planListHtml(d, shown) {
-    var placed = Object.create(null); ((d.events && d.events.items) || []).forEach(function (e) { if (e.kit) placed[e.kit] = 1; });
+    var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+    var placed = Object.create(null); ((d.events && d.events.items) || []).forEach(function (e) { if (e.kit && (!e.end || toMin(e.end) > nm)) placed[e.kit] = 1; });
     var tray = shown.filter(function (t) { return !placed[t.id]; }), nPlaced = shown.length - tray.length;
     var hint = '<div class="planhint">' + svg('clock', 14) + '<span>이미 끝낸 일은 <b>○</b>를 눌러 바로 완료 · 할 일은 시간표로</span>' + (nPlaced ? '<span class="sp"></span><span class="nw">시간표에 ' + nPlaced + '개</span>' : '') + '</div>';
     if (!tray.length) return hint + '<div class="card"><div class="empty" style="padding-top:24px">' + tile('calcheck', 'green', 26) + '<br>오늘 할 일을 모두 시간표에 넣었어요</div></div>';
@@ -1447,7 +1481,8 @@
     var ev = d.events || { items: [] };
     if (ev.ok === false) return '<div class="card"><div class="empty">' + tile('calendar', 'blue', 26) + '<br>' + esc(ev.reason || '구글 캘린더를 읽지 못했어요') + '</div></div>';
     var items = (ev.items || []).filter(function (e) { return !e.allDay && e.start && e.end; });
-    var placed = Object.create(null); items.forEach(function (e) { if (e.kit) placed[e.kit] = e; });
+    var now0 = new Date(), nowMin = now0.getHours() * 60 + now0.getMinutes();
+    var placed = Object.create(null); items.forEach(function (e) { if (e.kit && toMin(e.end) > nowMin) placed[e.kit] = e; });
     var doneIds = Object.create(null); (d.doneToday || []).forEach(function (t) { doneIds[t.id] = 1; });
     var tray = list.filter(function (t) { return !placed[t.id]; });
     var h = '<div class="plan">';
@@ -1502,19 +1537,29 @@
     var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
     w.scrollTop = Math.max(0, (Math.min(Math.max(nm, 9 * 60), PE) - PS - 60) * PX);
   }
+  function retainElapsedBlocks(items, id, nowMin) {
+    return (items || []).reduce(function (out, ev) {
+      if (ev.kit !== id) { out.push(ev); return out; }
+      if (!ev.start || !ev.end || toMin(ev.start) >= nowMin) return out;
+      var end = ev.endDate && ev.endDate > ev.date ? 1440 : toMin(ev.end);
+      if (end > nowMin) { var copy = {}; Object.keys(ev).forEach(function (k) { copy[k] = ev[k]; }); copy.end = hm2(nowMin); copy.endDate = ev.date; ev = copy; }
+      out.push(ev); return out;
+    }, []);
+  }
   function placeTask(id, title, startMin, dur, quiet) {
     var st = hm2(startMin), en = hm2(Math.min(startMin + dur, 23 * 60 + 59));
     if (data && data.events) {
-      data.events.items = (data.events.items || []).filter(function (e) { return e.kit !== id; }).concat([{ title: title, start: st, end: en, kit: id, date: data.today }]);
+      var now = new Date(), nm = now.getHours() * 60 + now.getMinutes();
+      data.events.items = retainElapsedBlocks(data.events.items, id, nm).concat([{ title: title, start: st, end: en, kit: id, date: data.today }]);
       animNext = false; renderToday();
     }
     var wasDone = (data.doneToday || []).some(function (x) { return x.id === id; });
     return call('placeTask', id, title, data.today, st, en).then(function (r) { setView(r.view); if (wasDone) call('updateTask', id, { spent: Math.min(startMin + dur, 23 * 60 + 59) - startMin }).catch(function () {}); if (!quiet) toast(st + '–' + en + ' · 구글 캘린더에도 반영했어요'); })
       .catch(function (e) { toast(/권한|authoriz|permission/i.test(e.message) ? calPermMsg() : e.message); load(); });
   }
-  function unplaceTask(id) {
-    if (data && data.events) { data.events.items = (data.events.items || []).filter(function (e) { return e.kit !== id; }); animNext = false; renderToday(); }
-    call('unplaceTask', id, data.today).then(function (r) { setView(r.view); toast('시간표에서 뺐어요'); }).catch(function (e) { toast(e.message); load(); });
+  function unplaceTask(id, preserveElapsed) {
+    if (data && data.events) { var now = new Date(), nm = now.getHours() * 60 + now.getMinutes(); data.events.items = preserveElapsed ? retainElapsedBlocks(data.events.items, id, nm) : (data.events.items || []).filter(function (e) { return e.kit !== id; }); animNext = false; renderToday(); }
+    return call('unplaceTask', id, data.today, !!preserveElapsed).then(function (r) { setView(r.view); toast('시간표에서 뺐어요'); }).catch(function (e) { toast(e.message); load(); });
   }
   // 완료: 시간표의 ✓ 또는 오른쪽(완료) 칸으로 옮겼을 때. 화면을 먼저 바꾸고 저장은 뒤에서.
   function completeId(id) {
@@ -1576,7 +1621,7 @@
     if (day !== td && t.status !== STATUS.DELEGATED) dropLocal(id);
     return call(fn, id, patch).then(function (r) {
       toast(rel(day) + '(으)로 옮겼어요', r.undo); setView(r.view); if (wkOffset) loadWeek();
-      if (wasPlaced) unplaceTask(id);
+      if (wasPlaced) return unplaceTask(id, true);
     }).catch(function (e) { toast(e.message); load(); });
   }
   function dayAt(x, y) {
@@ -1790,9 +1835,9 @@
     var d = data; if (!d) return;
     var who = capName(); if (who === null) return askCapName(true);
     // 하단 '최근 2주 중요한 일에 쓴 시간'에 지난 기록이 필요하다. 받는 동안 그리고, 클립보드에는 바로 맡긴다(누른 순간 안에)
-    var allP = insAll ? Promise.resolve(insAll) : call('getAll').then(function (r) { insAll = r; return r; }, function () { return null; });
+    var allP = call('getAll').then(loadImportantCalendar).then(function (r) { insAll = r; return r; }, function () { return null; });
     var name = '오늘-시간표-' + d.today + '.png';
-    var blobP = allP.then(function (all) { var cv = drawCapture(d, who, (all && all.items) || []); return new Promise(function (res) { cv.toBlob(res, 'image/png'); }); });
+    var blobP = allP.then(function (all) { var cv = drawCapture(d, who, (all && all.items) || [], all && all.calendarImportant); return new Promise(function (res) { cv.toBlob(res, 'image/png'); }); });
     var fallback = function () {
       return blobP.then(function (bb) {
         var f; try { f = new File([bb], name, { type: 'image/png' }); } catch (e) {}
@@ -1812,7 +1857,7 @@
     var rows = (list || []).filter(function (t) { return t && t.title; }).map(function (t) { return { t: (isImp(t) ? '★ ' : '') + t.title, spent: t.spent || 0 }; });
     return { rows: rows.slice(0, max), more: Math.max(0, rows.length - max), n: rows.length };
   }
-  function drawCapture(d, who, all) {
+  function drawCapture(d, who, all, calendar) {
     var byId = {}; all.forEach(function (t) { byId[t.id] = t; });
     var ev = ((d.events && d.events.items) || []).filter(function (e) { return !e.allDay && e.start && e.end; });
     var doneIds = {}; (d.doneToday || []).forEach(function (t) { doneIds[t.id] = 1; });
@@ -1844,7 +1889,7 @@
     var rightH = 64 + (pjRows.length ? pjRows.reduce(function (a2, r2) { return a2 + r2.h; }, 0) : 40) + 10;
     // 하단: 최근 2주 날짜별 중요한 일(★)에 쓴 시간 · 막대 안에 그 일의 키워드
     var days2 = []; for (var di = 13; di >= 0; di--) days2.push(addDays(d.today, -di));
-    var imp2 = days2.map(function (dd) { var ts = all.filter(function (t) { if (!isImp(t) || t.status === STATUS.DROPPED) return false; if (t.status === STATUS.DONE) return t.completed === dd; return t.focus === dd && t.spent; }); return { d: dd, m: ts.reduce(function (a, t) { return a + (t.spent || 0); }, 0), kw: ts.filter(function (t) { return t.spent; }).sort(function (a, b) { return b.spent - a.spent; }).map(function (t) { return capKw(t.title); }) }; })
+    var imp2 = days2.map(function (dd) { var ts = all.filter(function (t) { if (!isImp(t) || t.status === STATUS.DROPPED || (calendar && calendar.taskIds[t.id])) return false; if (t.status === STATUS.DONE) return t.completed === dd; return t.focus === dd && t.spent; }); var cm = calendar && calendar.days[dd]; return { d: dd, m: ts.reduce(function (a, t) { return a + (t.spent || 0); }, 0) + (cm ? cm[0] + cm[1] : 0), kw: ts.filter(function (t) { return t.spent; }).sort(function (a, b) { return b.spent - a.spent; }).map(function (t) { return capKw(t.title); }).concat(((calendar && calendar.titles && calendar.titles[dd]) || []).map(function (title) { return capKw(title); })) }; })
       .filter(function (r) { var w = dowOf(r.d); return r.m || (w !== 0 && w !== 6); });
     var cd = captureDone((d.doneToday || []).concat(doneEvents(d)), 8), doneTop = top + Math.max(leftH, rightH) + GAP, doneH = cd.n ? 56 + cd.rows.length * 26 + (cd.more ? 24 : 0) + 8 : 0;
     var BR = 24, botTop = doneTop + (doneH ? doneH + GAP : 0), botH = 70 + imp2.length * BR + 20;
@@ -1971,7 +2016,8 @@
   // 빈 시간에 남은 할 일을 차례로 (지금 이후, 일정·이미 놓은 것 피해서)
   function autoPlan() {
     var items = ((data.events && data.events.items) || []).filter(function (e) { return !e.allDay && e.start && e.end; });
-    var placedIds = {}; items.forEach(function (e) { if (e.kit) placedIds[e.kit] = 1; });
+    var now0 = new Date(), nowMin = now0.getHours() * 60 + now0.getMinutes();
+    var placedIds = {}; items.forEach(function (e) { if (e.kit && toMin(e.end) > nowMin) placedIds[e.kit] = 1; });
     var tray = todayList(data).filter(function (t) { return !placedIds[t.id]; });
     var busy = items.map(function (e) { return [toMin(e.start), Math.max(toMin(e.end), toMin(e.start) + 15)]; }).sort(function (a, b) { return a[0] - b[0]; });
     var now = new Date(), cur = Math.max(9 * 60, Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15), END = 19 * 60, plans = [];
@@ -3158,7 +3204,7 @@
         if (day === d.day0 && (min === null || min === d.start0)) return;
         var st = min === null ? d.start0 : min;
         toast('옮기는 중…');
-        return call('unplaceTask', d.id, d.day0).then(function () { return call('placeTask', d.id, d.title, day, hm2(st), hm2(Math.min(st + d.dur, 23 * 60 + 59))); })
+        return call('unplaceTask', d.id, d.day0, true).then(function () { return call('placeTask', d.id, d.title, day, hm2(st), hm2(Math.min(st + d.dur, 23 * 60 + 59))); })
           .then(function (r) { setView(r.view); toast(md(day) + ' ' + hm2(st) + '로 옮겼어요 · 구글 캘린더에도 반영했어요'); calCache = {}; loadCal(); }).catch(function (err) { toast(err.message); loadCal(); });
       }
       if (d.kind === 't') {
@@ -3237,7 +3283,7 @@
     var el = $('insBody');
     if (!insAll) el.innerHTML = '<div class="h1" style="margin-bottom:8px">인사이트</div><div class="card"><div class="empty">불러오는 중…</div></div>';
     else drawInsight();
-    Promise.resolve(syncOpenImpSpent()).then(function () { return call('getAll'); }).then(function (r) { insAll = r; drawInsight(); }).catch(function (e) { el.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>'; });
+    call('getAll').then(loadImportantCalendar).then(function (r) { insAll = r; drawInsight(); }).catch(function (e) { el.innerHTML = '<div class="card"><div class="empty">' + esc(e.message) + '</div></div>'; });
   }
   // ── 인사이트 도우미 ──
   var INS_HEAT = { light: ['var(--fill)', '#DCDCFF', '#B6B7FF', '#8B8CFB', '#5B5CF6', '#3D3ED1'], dark: ['#23272C', '#2C2D58', '#3B3C86', '#5253BE', '#7576F5', '#A3A4FF'] };
@@ -3281,8 +3327,10 @@
     return { items: items, today: today, inP: inP, doneAll: doneAll, byDay: byDay, streak: streak, best: Math.max(best, streak), weeks: weeks, per: per, done: done, donePrev: donePrev };
   }
   function insBadges(S, r) {
-    var n = S.doneAll.length, impMin = S.doneAll.filter(isImp).reduce(function (a, t) { return a + (t.spent || 0); }, 0);
-    impMin += S.items.filter(function (t) { return isImp(t) && t.status !== STATUS.DONE && t.status !== STATUS.DROPPED && t.spent && t.focus; }).reduce(function (a, t) { return a + t.spent; }, 0);
+    var cal = r.calendarImportant || { days: {}, taskIds: {} };
+    var n = S.doneAll.length, impMin = S.doneAll.filter(function (t) { return isImp(t) && !cal.taskIds[t.id]; }).reduce(function (a, t) { return a + (t.spent || 0); }, 0);
+    impMin += Object.keys(cal.days).reduce(function (a, d) { return a + cal.days[d][0] + cal.days[d][1]; }, 0);
+    impMin += S.items.filter(function (t) { return isImp(t) && !cal.taskIds[t.id] && t.status !== STATUS.DONE && t.status !== STATUS.DROPPED && t.spent && t.focus; }).reduce(function (a, t) { return a + t.spent; }, 0);
     var back = S.items.filter(function (t) { return t.delegatedOn && t.status === STATUS.DONE; }).length;
     var openPost = S.items.filter(function (t) { return (t.postponed || 0) > 0 && [STATUS.DONE, STATUS.DROPPED].indexOf(t.status) < 0; }).length;
     var pj = {}; S.items.forEach(function (t) { if (!t.project || t.status === STATUS.DROPPED) return; var g = pj[t.project] = pj[t.project] || { d: 0, o: 0 }; if (t.status === STATUS.DONE) g.d++; else if (t.status !== STATUS.REFERENCE) g.o++; });
@@ -3348,8 +3396,10 @@
     var r = insAll, today = r.today, P = insPeriod(insRange, today), cols = qColors(), hc = heatColors();
     var S = insStats(r, P), items = S.items, done = S.done, donePrev = S.donePrev, inP = S.inP;
     var qt = [0, 0, 0, 0], qn = [0, 0, 0, 0];
-    done.forEach(function (t) { var q = quad(t) - 1; qt[q] += t.spent || 0; qn[q]++; });
-    addOpenImpSpent(qt, qn, items, inP, P);
+    var cal = r.calendarImportant || { days: {}, taskIds: {} };
+    done.forEach(function (t) { var q = quad(t) - 1; if (!cal.taskIds[t.id]) qt[q] += t.spent || 0; qn[q]++; });
+    addOpenImpSpent(qt, qn, items.filter(function (t) { return !cal.taskIds[t.id]; }), inP, P);
+    Object.keys(cal.days).forEach(function (d) { if (inP(d, P)) { qt[0] += cal.days[d][0]; qt[1] += cal.days[d][1]; } });
     var tot = qt.reduce(function (a, b) { return a + b; }, 0), imp = qt[0] + qt[1], pct = tot ? Math.round(imp / tot * 100) : 0;
     var deleg = items.filter(function (t) { return inP(t.delegatedOn, P); }), back = deleg.filter(function (t) { return t.status === STATUS.DONE; });
     var waiting = items.filter(function (t) { return t.status === STATUS.DELEGATED; }).sort(function (a, b) { return (a.delegatedOn || '9') < (b.delegatedOn || '9') ? -1 : 1; });
@@ -3367,8 +3417,8 @@
       '<div class="ibr"><div class="ifire' + (S.streak ? ' on' : '') + '"><span class="fe">🔥</span><b data-cu="' + S.streak + '">' + S.streak + '</b><small>일 연속</small></div><div class="ibest">최고 ' + S.best + '일</div></div>' +
       '<button class="ishare" data-insshare>' + svg('camera', 15) + '회고 이미지</button></div>';
     // 2. 핵심 타일 4개 (작은 추세선: 최근 8주)
-    var wImpDone = S.per(function (t) { return isImp(t) ? (t.spent || 0) : 0; });
-    var wImp = S.weeks.map(function (wk, i) { return wImpDone[i] + items.filter(function (t) { return isImp(t) && t.status !== STATUS.DONE && t.status !== STATUS.DROPPED && t.spent && t.focus >= wk.from && t.focus <= wk.to; }).reduce(function (a, t) { return a + t.spent; }, 0); }), wBack = S.per(function (t) { return t.delegatedOn ? 1 : 0; });
+    var wImpDone = S.per(function (t) { return isImp(t) && !cal.taskIds[t.id] ? (t.spent || 0) : 0; });
+    var wImp = S.weeks.map(function (wk, i) { return wImpDone[i] + Object.keys(cal.days).filter(function (d) { return d >= wk.from && d <= wk.to; }).reduce(function (a, d) { return a + cal.days[d][0] + cal.days[d][1]; }, 0) + items.filter(function (t) { return isImp(t) && !cal.taskIds[t.id] && t.status !== STATUS.DONE && t.status !== STATUS.DROPPED && t.spent && t.focus >= wk.from && t.focus <= wk.to; }).reduce(function (a, t) { return a + t.spent; }, 0); }), wBack = S.per(function (t) { return t.delegatedOn ? 1 : 0; });
     var kt = function (icon, cls, label, val, fmt, sub, sp, col, cta) { return '<div class="card ikt"><div class="ikh">' + tile(icon, cls, 16) + '<span>' + label + '</span></div><div class="ikn" data-cu="' + val + '" data-fmt="' + fmt + '">' + (fmt === 'h' ? hrs(val) : val) + '</div><div class="iks">' + sub + '</div>' + (cta || '') + (sp ? spark(sp, col) : '') + '</div>'; };
     h += '<div class="ikts">' +
       kt('check', 'green', '끝낸 일', done.length, 'n', donePrev.length ? '이전 ' + donePrev.length + '개' : '이 기간', wDone, 'var(--g)') +
@@ -3465,7 +3515,7 @@
     if ((b = e.target.closest('[data-insgo]'))) return go(b.getAttribute('data-insgo'));
     if ((b = e.target.closest('[data-instoday]'))) {
       e.stopPropagation(); var id = b.getAttribute('data-instoday'); b.disabled = true;
-      return call('clarifyTask', id, { status: STATUS.NEXT, focus: true }).then(function (r2) { setView(r2.view); toast('오늘 할 일로 올렸어요'); return call('getAll'); }).then(function (r3) { insAll = r3; drawInsight(); }).catch(function (err) { b.disabled = false; toast(err.message); });
+      return call('clarifyTask', id, { status: STATUS.NEXT, focus: true }).then(function (r2) { setView(r2.view); toast('오늘 할 일로 올렸어요'); return call('getAll'); }).then(loadImportantCalendar).then(function (r3) { insAll = r3; drawInsight(); }).catch(function (err) { b.disabled = false; toast(err.message); });
     }
     if ((b = e.target.closest('[data-bdall]'))) { insBdAll = !insBdAll; return drawInsight(); }
     if ((b = e.target.closest('[data-aid2]'))) { allItems = (insAll && insAll.items) || []; return openTask(b.getAttribute('data-aid2')); }

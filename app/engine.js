@@ -3551,7 +3551,8 @@ function placedCals_() { var a = writeCal_(), d = CalendarApp.getDefaultCalendar
  * 고른 캘린더(없으면 기본 캘린더)의 일정을 읽는다. 권한이 없거나 실패하면 빈 목록 + 사유.
  * @return {{ok:boolean, reason?:string, items:Array}}
  */
-function readCalendar_(startYmd, days, tz) {
+function readCalendar_(startYmd, days, tz, fresh) {
+  if (fresh) return readCalendarRaw_(startYmd, days, tz);
   var c = cache_(), cv = (c && c.get('calv')) || '0';
   var ckey = 'cal:' + cv + ':' + startYmd + ':' + days + ':' + readCalendarIds_().join('|').slice(0, 160);
   var hit = cacheGetJson_(ckey);
@@ -3582,7 +3583,7 @@ function readCalendarRaw_(startYmd, days, tz) {
         items.push({
           title: ev.getTitle() || '(제목 없음)',
           allDay: allDay,
-          date: Utilities.formatDate(s, tz, 'yyyy-MM-dd'),
+          date: Utilities.formatDate(s, tz, 'yyyy-MM-dd'), endDate: Utilities.formatDate(e, tz, 'yyyy-MM-dd'),
           start: allDay ? '' : Utilities.formatDate(s, tz, 'HH:mm'),
           end: allDay ? '' : Utilities.formatDate(e, tz, 'HH:mm'),
           location: ev.getLocation() || '',
@@ -3660,11 +3661,8 @@ function webTimebox(k, blocks) {
   var cal = writeCal_();
   // 시트 시간대 기준으로 시각을 만든다 (스크립트 시간대가 달라도 어긋나지 않게)
   var at = function (hm) { return Utilities.parseDate(today + ' ' + hm, ctx.tz, 'yyyy-MM-dd HH:mm'); };
-  var dayStart = at('00:00'), dayEnd = new Date(dayStart.getTime() + 864e5);
   var removed = 0;
-  placedCals_().forEach(function (c) { c.getEvents(dayStart, dayEnd).forEach(function (ev) {
-    if (String(ev.getDescription() || '').indexOf(KIT_EVENT_TAG_) === 0) { ev.deleteEvent(); removed++; }
-  }); });
+  placedCals_().forEach(function (c) { removed += removePlaced_(c, '', today, ctx.tz, true); });
   var added = 0;
   (blocks || []).slice(0, 30).forEach(function (b) {
     if (!b || !b.title || !/^\d\d:\d\d$/.test(b.start) || !/^\d\d:\d\d$/.test(b.end)) return;
@@ -3687,7 +3685,7 @@ function webPlaceTask(k, id, title, date, start, end) {
   id = String(id || ''); title = String(title || '').trim().slice(0, 200);
   if (!id || !title) throw new Error('할 일을 찾지 못했습니다.');
   var cal = writeCal_();
-  placedCals_().forEach(function (c) { removePlaced_(c, id, date, ctx.tz); });
+  placedCals_().forEach(function (c) { removePlaced_(c, id, date, ctx.tz, true); });
   var at = function (hm) { return Utilities.parseDate(date + ' ' + hm, ctx.tz, 'yyyy-MM-dd HH:mm'); };
   cal.createEvent(title, at(start), at(end), { description: KIT_EVENT_TAG_ + id + '\n시간표에서 넣은 일정입니다.' });
   bumpCalendar_(); bumpDataVersion_(ctx.ss.getId());
@@ -3695,29 +3693,37 @@ function webPlaceTask(k, id, title, date, start, end) {
 }
 
 /** 시간표에서 뺀다 (키트가 넣은 그 할 일의 일정만 지움) */
-function webUnplaceTask(k, id, date) {
+function webUnplaceTask(k, id, date, preserveElapsed) {
   checkKey_(k);
   var ctx = appContext_();
   date = ymd_(date) || todayYmd_(ctx.tz);
-  var n = 0; placedCals_().forEach(function (c) { n += removePlaced_(c, String(id || ''), date, ctx.tz); });
+  if (!id) return withView_({ ok: true, removed: 0 });
+  var n = 0; placedCals_().forEach(function (c) { n += removePlaced_(c, String(id), date, ctx.tz, preserveElapsed === true); });
   bumpCalendar_(); bumpDataVersion_(ctx.ss.getId());
   return withView_({ ok: true, removed: n });
 }
 
-function removePlaced_(cal, id, date, tz) {
-  if (!id) return 0;
+function removePlaced_(cal, id, date, tz, preserveElapsed) {
   var s = Utilities.parseDate(date + ' 00:00', tz, 'yyyy-MM-dd HH:mm'), e = new Date(s.getTime() + 864e5), n = 0;
+  var now = new Date(Math.floor(Date.now() / 60000) * 60000);
   cal.getEvents(s, e).forEach(function (ev) {
     var d = String(ev.getDescription() || '');
-    if (d.indexOf(KIT_EVENT_TAG_) === 0 && d.slice(KIT_EVENT_TAG_.length).split(/\s/)[0] === id) { ev.deleteEvent(); n++; }
+    if (d.indexOf(KIT_EVENT_TAG_) !== 0 || (id && d.slice(KIT_EVENT_TAG_.length).split(/\s/)[0] !== id)) return;
+    if (preserveElapsed && ev.getStartTime() < now) {
+      if (ev.getEndTime() > now) ev.setTime(ev.getStartTime(), now);
+      return;
+    }
+    ev.deleteEvent(); n++;
   });
   return n;
 }
 
 /** 캘린더 화면: start부터 days일의 일정 + 그 기간 마감 업무 */
-function webCalendar(k, startYmd, days) {
+function webCalendar(k, startYmd, days, fresh) {
   checkKey_(k);
-  return calendarRange_(appContext_(), startYmd, days);
+  var ctx = appContext_(), r = calendarRange_(ctx, startYmd, days);
+  if (fresh) r.events = readCalendar_(r.start, r.days, ctx.tz, true);
+  return r;
 }
 
 /** start부터 days일: 캘린더 일정 + 그 기간 업무(마감·위임 확인일) */
@@ -4043,7 +4049,7 @@ function installFromEditor() {
         evs.forEach(function (ev) {
           var allDay = !ev.start.dateTime, s = allDay ? null : new Date(ev.start.dateTime), en = allDay ? null : new Date(ev.end.dateTime);
           var desc = String(ev.description || ''), kit = desc.indexOf(K.KIT_EVENT_TAG_) === 0 ? desc.slice(K.KIT_EVENT_TAG_.length).split(/\s/)[0] : '';
-          items.push({ title: ev.summary || '(제목 없음)', allDay: allDay, date: allDay ? ev.start.date : utils.formatDate(s, tz, 'yyyy-MM-dd'), start: allDay ? '' : utils.formatDate(s, tz, 'HH:mm'), end: allDay ? '' : utils.formatDate(en, tz, 'HH:mm'),
+          items.push({ title: ev.summary || '(제목 없음)', allDay: allDay, date: allDay ? ev.start.date : utils.formatDate(s, tz, 'yyyy-MM-dd'), endDate: allDay ? ev.end.date : utils.formatDate(en, tz, 'yyyy-MM-dd'), start: allDay ? '' : utils.formatDate(s, tz, 'HH:mm'), end: allDay ? '' : utils.formatDate(en, tz, 'HH:mm'),
             location: ev.location || '', cal: multi ? (meta.name || '') : '', color: multi ? (meta.color || '') : '', kit: kit, eventId: ev.id, calId: ids[i], own: ids[i] === 'primary' || !!meta.owner });
         });
       }
@@ -4070,13 +4076,19 @@ function installFromEditor() {
   var changeT = null;
   function changed() { if (changeT) return; changeT = setTimeout(function () { changeT = null; if (opts.onChange) try { opts.onChange(); } catch (e) {} }, opts.changeMs === undefined ? 250 : opts.changeMs); }
   // 넣은 일정 지우기: 시간표 캘린더 + 기본 캘린더(예전에 넣은 것)에서 찾는다
-  async function removePlaced(id, date) {
+  async function removePlaced(id, date, preserveElapsed) {
     var tz = book.tz, n = 0, cals = placedCalIds();
     for (var c = 0; c < cals.length; c++) {
-      var evs = await readEvents(cals[c], date, 1, tz).catch(function () { return []; });
+      var evs = preserveElapsed ? await readEvents(cals[c], date, 1, tz) : await readEvents(cals[c], date, 1, tz).catch(function () { return []; });
       for (var i = 0; i < evs.length; i++) {
-        var d = String(evs[i].description || '');
-        if (d.indexOf(K.KIT_EVENT_TAG_) === 0 && (!id || d.slice(K.KIT_EVENT_TAG_.length).split(/\s/)[0] === id)) { await gapi('DELETE', API.cal + '/calendars/' + enc(cals[c]) + '/events/' + enc(evs[i].id)); n++; }
+        var ev = evs[i], d = String(ev.description || '');
+        if (d.indexOf(K.KIT_EVENT_TAG_) !== 0 || (id && d.slice(K.KIT_EVENT_TAG_.length).split(/\s/)[0] !== id)) continue;
+        var now = new Date(Math.floor(Date.now() / 60000) * 60000), start = new Date(ev.start.dateTime), end = new Date(ev.end.dateTime);
+        if (preserveElapsed && start < now) {
+          if (end > now) await gapi('PATCH', API.cal + '/calendars/' + enc(cals[c]) + '/events/' + enc(ev.id), { end: { dateTime: now.toISOString(), timeZone: tz } });
+          continue;
+        }
+        await gapi('DELETE', API.cal + '/calendars/' + enc(cals[c]) + '/events/' + enc(ev.id)); n++;
       }
     }
     return n;
@@ -4280,7 +4292,7 @@ function installFromEditor() {
       var t = today();
       // 화면에 필요한 캘린더를 먼저 읽어 둔다 (이번 주 + 요청 범위)
       await preloadCal(K.weekStartYmd_(t), 7);
-      if (fn === 'getCalendar') await preloadCal(args[0] || K.weekStartYmd_(t), Math.min(Math.max(Number(args[1]) || 7, 1), 42));
+      if (fn === 'getCalendar') { var cs = args[0] || K.weekStartYmd_(t), cd = Math.min(Math.max(Number(args[1]) || 7, 1), 42); if (args[2]) await fetchCal(cs, cd, calKey(cs, cd), false); else await preloadCal(cs, cd); }
       if (fn === 'getCalendars') { calList = null; var sel = K.selectedCalendarIds_(), wid = K.writeCalendarId_(), list = await calendars(); return list.map(function (c) { return { id: c.id, name: c.name, color: c.color, primary: c.primary, on: sel.length ? sel.indexOf(c.id) !== -1 : c.primary, write: wid ? c.id === wid : c.primary, canWrite: c.owner }; }); }
       // 캘린더 일정 옮기기·길이 바꾸기 (시간표에서 끌었을 때) — 내가 만든 캘린더의 일정만
       if (fn === 'moveEvent') {
@@ -4294,9 +4306,9 @@ function installFromEditor() {
         if (fn === 'placeTask') {
           var id = String(args[0]), title = String(args[1] || '').trim(), date = args[2] || t, st = args[3], en = args[4];
           if (!/^\d\d:\d\d$/.test(st) || !/^\d\d:\d\d$/.test(en) || en <= st) throw new Error('시간을 확인해 주세요.');
-          await removePlaced(id, date); await insertPlaced(id, title, date, st, en);
-        } else if (fn === 'unplaceTask') await removePlaced(String(args[0]), args[1] || t);
-        else { await removePlaced('', t); for (var i = 0; i < (args[0] || []).length; i++) { var b = args[0][i]; await insertPlaced(b.id, b.title, t, b.start, b.end); } }
+          await removePlaced(id, date, true); await insertPlaced(id, title, date, st, en);
+        } else if (fn === 'unplaceTask') await removePlaced(String(args[0]), args[1] || t, args[2] === true);
+        else { await removePlaced('', t, true); for (var i = 0; i < (args[0] || []).length; i++) { var b = args[0][i]; await insertPlaced(b.id, b.title, t, b.start, b.end); } }
         dropCal(); await preloadCal(K.weekStartYmd_(t), 7);
         return { ok: true, view: clone(K.getAppData()) };
       }
