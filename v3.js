@@ -104,9 +104,10 @@
   // 포스터 → 4장 간격 → 2장 간격 → 전부
   Seq.prototype.start = function () {
     if (this.started) return; this.started = true;
-    var order = [0], seen = { 0: 1 }, n = this.n;
+    // 건너뛰는 앞 프레임은 받지 않는다
+    var n = this.n, f0 = Math.round(warp(this.name, 0) * (n - 1)), order = [f0], seen = {}; seen[f0] = 1;
     if (!seen[n - 1]) { seen[n - 1] = 1; order.push(n - 1); }
-    [8, 4, 2, 1].forEach(function (step) { for (var i = 0; i < n; i += step) if (!seen[i]) { seen[i] = 1; order.push(i); } });
+    [8, 4, 2, 1].forEach(function (step) { for (var i = f0; i < n; i += step) if (!seen[i]) { seen[i] = 1; order.push(i); } });
     // 첫 장면은 8장 간격까지만 먼저 받고(첫 화면 용량), 나머지는 페이지가 다 뜬 뒤 이어 받는다
     this.hold = this.first ? Math.ceil(n / 8) + 2 : 0;
     this.queue = order; this.pump();
@@ -128,7 +129,8 @@
   };
   // 장면 안에서 스크롤과 프레임의 대응을 고르게: 급한 구간에 스크롤을 더 배분한다
   // zoom: 카드 클로즈업(흰 화면 뒤 어둡게 비치면 잔상처럼 보임)은 건너뛰고 카드가 폰에 내려앉은 뒤부터
-  var WARP = { card: [[0, 0], [0.26, 0.3], [0.66, 0.56], [1, 1]], zoom: [[0, 0.4], [1, 1]] };
+  // hero: 휴대폰 뒷면은 건너뛰고, 앱 화면이 보이는 앞면부터 시작한다
+  var WARP = { hero: [[0, 0.655], [1, 1]], card: [[0, 0], [0.26, 0.3], [0.66, 0.56], [1, 1]], zoom: [[0, 0.4], [1, 1]] };
   function warp(name, p) {
     var w = WARP[name]; if (!w) return p;
     for (var i = 1; i < w.length; i++) if (p <= w[i][0]) return lerp(w[i - 1][1], w[i][1], seg(p, w[i - 1][0], w[i][0]));
@@ -145,13 +147,20 @@
   Seq.prototype.cover = function (p) {
     var s = fxSize(), iw = this.set === 'd' ? 1920 : 1080, ih = this.set === 'd' ? 1080 : 1920, off = p === undefined ? 0 : this.offx(p);
     var k = Math.max(s.w / iw, s.h / ih, (s.w + 2 * Math.abs(off)) / iw);
-    return { k: k, x: (s.w - iw * k) / 2 + off, y: (s.h - ih * k) / 2, iw: iw, ih: ih };
+    return { k: k, x: (s.w - iw * k) / 2 + off, y: (s.h - ih * k) / 2 + (p === undefined ? 0 : this.offy(p, ih * k - s.h)), iw: iw, ih: ih };
   };
   // PC에서 장면 ②는 그림을 오른쪽으로 옮겨 왼쪽 제목과 좌우 균형을 맞추고, ③이 시작되며 제자리로 돌아온다
   Seq.prototype.offx = function (p) {
     if (innerWidth / innerHeight < 1 || innerWidth <= 760) return 0;
     if (this.name === 'card') return 0.1 * ease(seg(p, 0.3, 0.62)) * innerWidth;
     if (this.name === 'explode') return 0.1 * (1 - ease(seg(p, 0, 0.22))) * innerWidth;
+    return 0;
+  };
+  // 가로로 넓고 낮은 화면: 첫 장면 그림을 위쪽 기준으로 내려 제목과 겹치지 않게 하고, ②가 시작되며 제자리로 돌아온다
+  Seq.prototype.offy = function (p, over) {
+    if (innerWidth / innerHeight < 1 || over <= 0) return 0;
+    if (this.name === 'hero') return over / 2;
+    if (this.name === 'card') return over / 2 * (1 - ease(seg(p, 0, 0.3)));
     return 0;
   };
   Seq.prototype.toView = function (nx, ny, p) { var c = this.cover(p || 0); return { x: c.x + nx * c.iw * c.k, y: c.y + ny * c.ih * c.k }; };
@@ -194,7 +203,7 @@
     });
     if (!jobs.length) return;
     fxSize();
-    var key = jobs.map(function (j) { return j[0].name + j[0].nearest(j[1]) + j[2].toFixed(2) + Math.round(j[0].offx(j[1])); }).join('|') + fx.width;
+    var key = jobs.map(function (j) { return j[0].name + j[0].nearest(j[1]) + j[2].toFixed(2) + Math.round(j[0].offx(j[1])) + ',' + Math.round(j[0].cover(j[1]).y); }).join('|') + fx.width;
     if (key === paintKey && !force) return;
     paintKey = key;
     fctx.setTransform(fxDpr, 0, 0, fxDpr, 0, 0);
@@ -588,11 +597,10 @@
         if (!was) { b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); }
         if (g.dataset.name === 'role') { var etcIn = $('#fRoleEtc'); etcIn.hidden = !(b.hasAttribute('data-etc') && !was); if (!etcIn.hidden) etcIn.focus(); }
         // 고르면 다음 칸을 펼친다 (기타는 직접 적은 뒤)
-        if (!was && !b.hasAttribute('data-etc')) revealTo(+g.closest('.st').dataset.step + 1);
+        // 쓰는 곳까지 고르면 이유(선택)와 동의를 함께 펼친다
+        if (!was && !b.hasAttribute('data-etc')) revealTo(g.dataset.name === 'use' ? 5 : +g.closest('.st').dataset.step + 1);
       });
     });
-    var rIn = $('#fReason'), rCnt = $('#fReasonCnt');
-    rIn.addEventListener('input', function () { var n = rIn.value.replace(/\s/g, '').length; rCnt.textContent = n + ' / 20자'; rCnt.classList.toggle('ok', n >= 20); if (n >= 20) revealTo(5); });
     var chip = function (name) { var b = $('.chips[data-name="' + name + '"] .on', form); return b ? b.textContent : ''; };
 
     form.addEventListener('submit', function (e) {
@@ -604,7 +612,8 @@
       if (!nm) { msg.textContent = '이름을 적어 주세요.'; form.elements.namedItem('name').focus(); return; }
       if (!role) { msg.textContent = chip('role') === '기타' ? '하는 일을 적어 주세요.' : '하는 일을 골라 주세요.'; if (chip('role') === '기타') etc.focus(); return; }
       if (!use) { msg.textContent = '어디에 쓰고 싶은지 골라 주세요.'; return; }
-      if (reason.replace(/\s/g, '').length < 20) { msg.textContent = '신청한 이유를 20자 이상 적어 주세요.'; $('#fReason').focus(); return; }
+      // 이유는 선택. 신청을 받는 서버가 20자 미만을 거절할 수 있어, 짧거나 비어 있으면 표시 문구를 붙여 보낸다
+      if (reason.replace(/\s/g, '').length < 20) reason = reason ? reason + ' (자동 표시: 이유를 20자보다 짧게 적음)' : '(이유 미입력, 홈페이지가 자동으로 넣은 표시)';
       if (!form.agree.checked) { msg.textContent = '개인정보 수집·이용에 동의해 주세요.'; return; }
       var body = { email: em, name: nm, role: role, use: use, reason: reason, agree: true, marketing: form.marketing.checked, website: form.website.value, source: src || 'direct' };
       btn.disabled = true; btn.textContent = '보내는 중…';
